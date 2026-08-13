@@ -12,6 +12,7 @@ import type { Session } from "@supabase/supabase-js";
 import * as Linking from "expo-linking";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabase";
+import { router } from "expo-router";
 
 export type UserProfile = {
   id: string;
@@ -77,11 +78,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handleAuthUrl = async (url: string) => {
       const parsed = Linking.parse(url);
       const query = parsed.queryParams ?? {};
-      const code = typeof query.code === "string" ? query.code : undefined;
+      const fragment = url.split("#")[1] ?? "";
+      const fragmentParams = new URLSearchParams(fragment);
+      const valueFromUrl = (key: string) => {
+        const queryValue = query[key];
+        return typeof queryValue === "string" ? queryValue : fragmentParams.get(key) ?? undefined;
+      };
+      const code = valueFromUrl("code");
       if (code) await supabase.auth.exchangeCodeForSession(code);
-      const accessToken = typeof query.access_token === "string" ? query.access_token : undefined;
-      const refreshToken = typeof query.refresh_token === "string" ? query.refresh_token : undefined;
+      const accessToken = valueFromUrl("access_token");
+      const refreshToken = valueFromUrl("refresh_token");
       if (accessToken && refreshToken) await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      const type = valueFromUrl("type");
+      if (type === "recovery") router.replace("/reset-password");
     };
     void Linking.getInitialURL().then((url) => { if (url) return handleAuthUrl(url); }).catch(() => undefined);
     const linkingSubscription = Linking.addEventListener("url", ({ url }) => { void handleAuthUrl(url).catch(() => undefined); });
@@ -101,7 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) { if (mounted) setLoading(false); return; }
       void applySession(data.session);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "PASSWORD_RECOVERY") router.replace("/reset-password");
       void applySession(nextSession);
     });
     return () => {
