@@ -163,16 +163,21 @@ function NotchedBarShape({
   stroke: string;
 }) {
   const center = width / 2;
-  const notchHalf = 45;
-  const depth = 31;
+  const fabRadius = 29;
+  const notchGap = 8;
+  const fabCenterLift = 6;
+  const transition = 8;
+  const notchHalf = fabRadius + notchGap + transition;
+  const curveEdge = fabRadius + notchGap - fabCenterLift;
+  const depth = fabRadius + notchGap - fabCenterLift;
   const corner = 18;
   const path = [
     `M ${corner} 0`,
     `H ${center - notchHalf}`,
-    `C ${center - 35} 0 ${center - 29} 4 ${center - 23} 12`,
-    `C ${center - 16} 22 ${center - 10} ${depth} ${center} ${depth}`,
-    `C ${center + 10} ${depth} ${center + 16} 22 ${center + 23} 12`,
-    `C ${center + 29} 4 ${center + 35} 0 ${center + notchHalf} 0`,
+    `C ${center - (notchHalf - transition)} 0 ${center - (curveEdge + 3)} 4 ${center - curveEdge} 12`,
+    `C ${center - (curveEdge - 7)} 22 ${center - 10} ${depth} ${center} ${depth}`,
+    `C ${center + 10} ${depth} ${center + (curveEdge - 7)} 22 ${center + curveEdge} 12`,
+    `C ${center + (curveEdge + 3)} 4 ${center + (notchHalf - transition)} 0 ${center + notchHalf} 0`,
     `H ${width - corner}`,
     `Q ${width} 0 ${width} ${corner}`,
     `V ${height - corner}`,
