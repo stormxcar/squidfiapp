@@ -165,7 +165,7 @@ function NotchedBarShape({
   const center = width / 2;
   const notchHalf = 45;
   const depth = 31;
-  const corner = 180;
+  const corner = 18;
   const path = [
     `M ${corner} 0`,
     `H ${center - notchHalf}`,
