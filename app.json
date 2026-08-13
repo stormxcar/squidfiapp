@@ -1,0 +1,90 @@
+{
+  "expo": {
+    "name": "Mực",
+    "slug": "muc-expense-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "muc",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "icon": "./assets/images/icon.png",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F9F8"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.muc.expense"
+    },
+    "android": {
+      "package": "vn.muc.expense",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F9F8"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép Mực dùng camera để quét hóa đơn.",
+          "recordAudioAndroid": false,
+            "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép Mực truy cập thư viện ảnh để bạn chọn ảnh đại diện.",
+          "cameraPermission": "Cho phép Mực dùng camera để chụp ảnh đại diện.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Cho phép Mực truy cập danh bạ để bạn chọn người nhận lời mời nhóm."
+        }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#0F766E",
+          "sounds": []
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Cho phép Mực lưu báo cáo vào thư viện ảnh của bạn."
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Balance",
+              "label": "Số dư Mực",
+              "description": "Xem nhanh số dư hiện tại",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
+      "@sentry/react-native"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

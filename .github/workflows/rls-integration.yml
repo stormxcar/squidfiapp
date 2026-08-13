@@ -1,0 +1,26 @@
+name: Supabase RLS integration
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  rls:
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      RLS_TEST_EMAIL_A: ${{ secrets.RLS_TEST_EMAIL_A }}
+      RLS_TEST_PASSWORD_A: ${{ secrets.RLS_TEST_PASSWORD_A }}
+      RLS_TEST_EMAIL_B: ${{ secrets.RLS_TEST_EMAIL_B }}
+      RLS_TEST_PASSWORD_B: ${{ secrets.RLS_TEST_PASSWORD_B }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run test:rls
