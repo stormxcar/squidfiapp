@@ -48,15 +48,15 @@ export default function BudgetsScreen() {
       >
         <ScreenHeader title="Ngân sách" subtitle={budgets.length ? `${budgets.length} hạn mức đang được theo dõi.` : "Tạo hạn mức để chủ động trước khi chi quá tay."} right={<Pressable accessibilityRole="button" onPress={() => setSheet(null)} style={[styles.add, { backgroundColor: colors.tide }]}><Ionicons name="add" size={18} color={colors.white} /><Text style={styles.addText}>Thêm</Text></Pressable>} />
         {loading ? <BudgetSkeleton /> : <>
-        <View style={styles.hero}>
-          <View style={styles.ring}>
+          <View style={styles.hero}>
+            <View style={styles.ring}>
             <Text style={styles.percent}>{budgets.length ? `${Math.round(budgets.reduce((sum, item) => sum + item.spent, 0) / Math.max(1, budgets.reduce((sum, item) => sum + item.limit, 0)) * 100)}%` : "0%"}</Text>
             <Text style={styles.used}>đã dùng</Text>
-          </View>
-          <View>
-            <Text style={styles.heroLabel}>Còn lại trong ngân sách</Text>
-            <Text style={styles.heroValue}>{formatMoney(Math.max(0, budgets.reduce((sum, item) => sum + item.limit - item.spent, 0)))}</Text>
-            <Text style={styles.heroMeta}>Tổng chi tháng {formatMoney(monthExpense)} · dự báo {formatMoney(budgets.reduce((sum, item) => sum + item.projectedOverrun, 0))} vượt</Text>
+            </View>
+          <View style={styles.heroCopy}>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.heroLabel}>Còn lại trong ngân sách</Text>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.heroValue}>{formatMoney(Math.max(0, budgets.reduce((sum, item) => sum + item.limit - item.spent, 0)))}</Text>
+            <Text numberOfLines={2} ellipsizeMode="tail" style={styles.heroMeta}>Tổng chi tháng {formatMoney(monthExpense)} · dự báo {formatMoney(budgets.reduce((sum, item) => sum + item.projectedOverrun, 0))} vượt</Text>
           </View>
         </View>
         <View style={styles.sectionHeading}>
@@ -89,15 +89,15 @@ export default function BudgetsScreen() {
               </View>
               <View style={styles.cardBody}>
                 <View style={styles.cardTop}>
-                  <Text style={styles.name}>{item.name}</Text>
-                  <Text style={[styles.ratio, warning && styles.warning]}>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.name}>{item.name}</Text>
+                  <Text numberOfLines={1} style={[styles.ratio, warning && styles.warning]}>
                     {Math.round(ratio * 100)}%
                   </Text>
                 </View>
-                <Text style={styles.money}>
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.money}>
                   {formatMoney(item.spent)} trong {formatMoney(effectiveLimit)}{item.rollover ? ` · dư kỳ trước ${formatMoney(item.rollover)}` : ""}
                 </Text>
-                {item.projectedOverrun > 0 ? <Text style={[styles.forecast, { color: colors.coral }]}>Dự báo vượt {formatMoney(item.projectedOverrun)}</Text> : <Text style={[styles.forecast, { color: colors.inkMuted }]}>Dự báo kỳ này {formatMoney(item.projected)}</Text>}
+                {item.projectedOverrun > 0 ? <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.forecast, { color: colors.coral }]}>Dự báo vượt {formatMoney(item.projectedOverrun)}</Text> : <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.forecast, { color: colors.inkMuted }]}>Dự báo kỳ này {formatMoney(item.projected)}</Text>}
                 <View style={styles.track}>
                   <View
                     style={[
@@ -131,7 +131,7 @@ const createStyles = (colors: AppColors) =>
       width: "100%",
       flexDirection: "row",
       alignItems: "center",
-      gap: space.xl,
+      gap: space.lg,
     },
     ring: {
       width: 88,
@@ -202,16 +202,21 @@ const createStyles = (colors: AppColors) =>
       justifyContent: "center",
     },
     warningIcon: { backgroundColor: colors.coralSoft },
-    cardBody: { flex: 1, minWidth: 0, marginLeft: space.md }, actions: { flexShrink: 0, marginLeft: space.sm, gap: space.md, alignItems: "center" },
-    cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minWidth: 0 },
+    heroCopy: { flex: 1, minWidth: 0 },
+    cardBody: { flex: 1, minWidth: 0, marginLeft: space.md }, actions: { flexShrink: 0, width: 48, marginLeft: space.sm, gap: space.md, alignItems: "center" },
+    cardTop: { width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "space-between", minWidth: 0 },
     name: {
       fontFamily: "BeVietnamPro_600SemiBold",
       color: colors.ink,
+      flex: 1,
+      minWidth: 0,
+      marginRight: space.sm,
       fontSize: 14,
     },
     ratio: {
       fontFamily: "BeVietnamPro_600SemiBold",
       color: colors.tide,
+      flexShrink: 0,
       fontSize: 13,
     },
     warning: { color: colors.coral },

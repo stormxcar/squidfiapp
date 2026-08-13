@@ -80,6 +80,7 @@ export default function TransactionsScreen() {
     categories: financeCategories,
     accounts: financeAccounts,
     deleteTransaction,
+    deleteTransactions,
     refresh,
     loadMore,
     hasMore,
@@ -104,6 +105,8 @@ export default function TransactionsScreen() {
   );
   const [pendingDateFilters, setPendingDateFilters] =
     useState<TransactionFilters>(emptyTransactionFilters);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -165,6 +168,27 @@ export default function TransactionsScreen() {
       return next;
     });
   };
+  const toggleSelected = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const selectAllVisible = () => setSelectedIds((current) => current.size === visible.length ? new Set() : new Set(visible.map((item) => item.id)));
+  const clearSelection = () => { setSelectedIds(new Set()); setSelectionMode(false); };
+  const confirmBulkDelete = () => {
+    const count = selectedIds.size;
+    if (!count) return;
+    showDialog({
+      title: `Xóa ${count} giao dịch?`,
+      message: "Các giao dịch được chọn sẽ bị xóa. Thao tác này có thể bao gồm cả cặp chuyển khoản.",
+      tone: "danger",
+      icon: "trash-outline",
+      actions: [
+        { label: "Hủy", variant: "secondary" },
+        { label: "Xóa tất cả", variant: "danger", onPress: () => void runBlocking(() => deleteTransactions([...selectedIds]), "Đang xóa giao dịch").then(() => { showToast(`Đã xóa ${count} giao dịch.`, "success"); clearSelection(); }).catch((error) => showDialog({ title: "Chưa thể xóa", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "trash-outline" })) },
+      ],
+    });
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -197,6 +221,7 @@ export default function TransactionsScreen() {
         ) : null}
       </View>
       <View style={styles.tools}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Chọn nhiều giao dịch" onPress={() => setSelectionMode((current) => !current)} style={[styles.iconTool, { backgroundColor: selectionMode ? colors.tideSoft : colors.surface, borderColor: selectionMode ? colors.tide : colors.mist }]}><Ionicons name={selectionMode ? "checkmark-circle" : "checkmark-circle-outline"} size={18} color={selectionMode ? colors.tide : colors.ink} /></Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={() => setFilterOpen(true)}
@@ -257,6 +282,7 @@ export default function TransactionsScreen() {
           )}
         </Pressable>
       </View>
+      {selectionMode ? <View style={[styles.bulkBar, { backgroundColor: colors.tideSoft }]}><View style={styles.bulkCopy}><Text style={[styles.bulkTitle, { color: colors.tide }]}>{selectedIds.size ? `Đã chọn ${selectedIds.size}` : "Chọn giao dịch"}</Text><Text style={[styles.bulkHint, { color: colors.inkMuted }]}>Có thể xử lý nhiều giao dịch cùng lúc</Text></View><Pressable accessibilityRole="button" onPress={selectAllVisible}><Text style={[styles.bulkAction, { color: colors.tide }]}>{selectedIds.size === visible.length && visible.length ? "Bỏ chọn" : "Chọn tất cả"}</Text></Pressable>{selectedIds.size ? <Pressable accessibilityRole="button" onPress={confirmBulkDelete} style={[styles.bulkDelete, { backgroundColor: colors.coral }]}><Ionicons name="trash-outline" size={17} color={colors.white} /></Pressable> : null}</View> : null}
       <FlatList
         data={visible}
         keyExtractor={(item) => item.id}
@@ -337,6 +363,7 @@ export default function TransactionsScreen() {
             onDelete={() => void runBlocking(() => deleteTransaction(item.id), "Đang xóa giao dịch").then(() => showToast(item.transferPairId ? "Đã xóa cặp chuyển khoản." : "Đã xóa giao dịch.", "success", item.transferPairId ? 2600 : 5000, item.transferPairId ? undefined : { label: "Hoàn tác", onPress: () => void runBlocking(() => restoreDeletedTransaction(item), "Đang hoàn tác").then(() => showToast("Đã khôi phục giao dịch.", "success")).catch((error) => showToast(error instanceof Error ? error.message : "Chưa thể hoàn tác.", "error")) })).catch((error) => showDialog({ title: "Chưa thể xóa", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "trash-outline" }))}
           >
             <View style={[styles.row, styles.list, index > 0 && styles.border]}>
+              {selectionMode ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedIds.has(item.id) }} onPress={() => toggleSelected(item.id)} style={styles.selectBox}><Ionicons name={selectedIds.has(item.id) ? "checkmark-circle" : "ellipse-outline"} size={22} color={selectedIds.has(item.id) ? colors.tide : colors.inkMuted} /></Pressable> : null}
               <View style={styles.icon}>
                 <Ionicons
                   name={item.icon as keyof typeof Ionicons.glyphMap}
@@ -496,6 +523,7 @@ const createStyles = (colors: AppColors) =>
       paddingHorizontal: space.lg,
       marginTop: space.sm,
     },
+    iconTool: { width: 42, height: 42, flexShrink: 0, borderRadius: radius.pill, borderWidth: 1, alignItems: "center", justifyContent: "center" },
     toolButton: {
       flex: 1,
       minWidth: 0,
@@ -526,6 +554,12 @@ const createStyles = (colors: AppColors) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    bulkBar: { marginHorizontal: space.lg, alignSelf: "stretch", marginTop: space.sm, minHeight: 58, borderRadius: radius.card, paddingHorizontal: space.md, flexDirection: "row", flexWrap: "nowrap", alignItems: "center", gap: space.sm },
+    bulkCopy: { flex: 1, minWidth: 0 },
+    bulkTitle: { fontFamily: "BeVietnamPro_600SemiBold", fontSize: 11 },
+    bulkHint: { fontFamily: "BeVietnamPro_400Regular", fontSize: 9, marginTop: 2 },
+    bulkAction: { flexShrink: 0, fontFamily: "BeVietnamPro_600SemiBold", fontSize: 10 },
+    bulkDelete: { width: 34, height: 34, flexShrink: 0, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
     content: { padding: space.lg },
     activeFilter: {
       width: "100%",
@@ -605,6 +639,7 @@ const createStyles = (colors: AppColors) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    selectBox: { width: 28, flexShrink: 0, alignItems: "flex-start", justifyContent: "center" },
     body: { flex: 1, minWidth: 0, marginLeft: space.md },
     name: {
       fontFamily: "BeVietnamPro_600SemiBold",

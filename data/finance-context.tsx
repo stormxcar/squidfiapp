@@ -72,6 +72,7 @@ type FinanceContextValue = {
   error: string | null;
   addTransaction: (params: AddParams) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
+  deleteTransactions: (ids: string[]) => Promise<void>;
   duplicateTransaction: (id: string) => Promise<void>;
   restoreDeletedTransaction: (transaction: FinanceTransaction) => Promise<void>;
   createAccount: (params: AccountParams) => Promise<void>;
@@ -351,6 +352,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         ? await query.eq("transfer_pair_id", transaction.transferPairId)
         : await query.eq("id", id);
       if (deleteError) throw deleteError;
+      await refresh();
+    },
+    deleteTransactions: async (ids) => {
+      const selected = transactions.filter((item) => ids.includes(item.id));
+      const uniqueIds = [...new Set(selected.map((item) => item.id))];
+      const pairIds = [...new Set(selected.map((item) => item.transferPairId).filter((value): value is string => Boolean(value)))];
+      if (!uniqueIds.length && !pairIds.length) return;
+      const { error: idError } = uniqueIds.length ? await supabase.from("transactions").delete().in("id", uniqueIds) : { error: null };
+      if (idError) throw idError;
+      const { error: pairError } = pairIds.length ? await supabase.from("transactions").delete().in("transfer_pair_id", pairIds) : { error: null };
+      if (pairError) throw pairError;
       await refresh();
     },
     duplicateTransaction: async (id) => {
