@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "vn.muc.expense",
+      "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#F7F9F8"
@@ -31,7 +32,7 @@
         {
           "cameraPermission": "Cho phép Mực dùng camera để quét hóa đơn.",
           "recordAudioAndroid": false,
-            "barcodeScannerEnabled": true
+          "barcodeScannerEnabled": true
         }
       ],
       [
@@ -81,10 +82,18 @@
           ]
         }
       ],
-      "@sentry/react-native"
+      "@sentry/react-native",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "45d72f2c-c6fc-4b85-a5f5-0542c18ffb85"
+      }
+    },
+    "owner": "nguyenkha"
   }
 }

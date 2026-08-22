@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "641976261321",
+    "project_id": "squidfiapp",
+    "storage_bucket": "squidfiapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:641976261321:android:17116c7d9b3fa6f54e0b18",
+        "android_client_info": {
+          "package_name": "vn.muc.expense"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDr5_d9UKxm1LRe9U9S0SfebqyDbarqCgU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

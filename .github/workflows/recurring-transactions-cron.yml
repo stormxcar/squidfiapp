@@ -25,7 +25,11 @@ jobs:
             exit 1
           fi
           curl --fail-with-body --silent --show-error \
+            --retry 3 \
+            --retry-all-errors \
+            --retry-delay 10 \
             --request POST \
             --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "X-Invocation-Id: ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             --header "Content-Type: application/json" \
             "${SUPABASE_URL}/functions/v1/recurring-transactions-cron"

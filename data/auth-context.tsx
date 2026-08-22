@@ -10,9 +10,11 @@ import {
 } from "react";
 import type { Session } from "@supabase/supabase-js";
 import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabase";
 import { router } from "expo-router";
+import { disablePushDevice } from "@/lib/reminders";
 
 export type UserProfile = {
   id: string;
@@ -28,12 +30,17 @@ type AuthContextValue = {
   profile: UserProfile | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<"success" | "cancelled">;
   signUp: (displayName: string, email: string, password: string) => Promise<{ needsVerification: boolean; email: string }>;
   verifyEmailOtp: (email: string, token: string) => Promise<void>;
   resendSignupOtp: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
+  requestEmailChange: (email: string) => Promise<void>;
+  signOutOtherDevices: () => Promise<void>;
+  signOutAllDevices: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   updateProfile: (displayName: string) => Promise<void>;
   updateAvatar: (avatarUrl: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -41,6 +48,40 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const REMEMBER_LOGIN_KEY = "muc.auth.remember";
+
+WebBrowser.maybeCompleteAuthSession();
+
+async function createSessionFromAuthUrl(url: string) {
+  const parsed = Linking.parse(url);
+  const query = parsed.queryParams ?? {};
+  const fragment = url.split("#")[1] ?? "";
+  const fragmentParams = new URLSearchParams(fragment);
+  const valueFromUrl = (key: string) => {
+    const queryValue = query[key];
+    return typeof queryValue === "string"
+      ? queryValue
+      : fragmentParams.get(key) ?? undefined;
+  };
+  const providerError = valueFromUrl("error_description") ?? valueFromUrl("error");
+  if (providerError) throw new Error(decodeURIComponent(providerError));
+  const code = valueFromUrl("code");
+  if (code) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    return data.session;
+  }
+  const accessToken = valueFromUrl("access_token");
+  const refreshToken = valueFromUrl("refresh_token");
+  if (!accessToken || !refreshToken) {
+    throw new Error("Google chưa trả về phiên đăng nhập hợp lệ");
+  }
+  const { data, error } = await supabase.auth.setSession({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+  });
+  if (error) throw error;
+  return data.session;
+}
 
 function mapProfile(row: any): UserProfile {
   return {
@@ -76,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     const handleAuthUrl = async (url: string) => {
+      await createSessionFromAuthUrl(url);
       const parsed = Linking.parse(url);
       const query = parsed.queryParams ?? {};
       const fragment = url.split("#")[1] ?? "";
@@ -84,11 +126,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const queryValue = query[key];
         return typeof queryValue === "string" ? queryValue : fragmentParams.get(key) ?? undefined;
       };
-      const code = valueFromUrl("code");
-      if (code) await supabase.auth.exchangeCodeForSession(code);
-      const accessToken = valueFromUrl("access_token");
-      const refreshToken = valueFromUrl("refresh_token");
-      if (accessToken && refreshToken) await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
       const type = valueFromUrl("type");
       if (type === "recovery") router.replace("/reset-password");
     };
@@ -130,6 +167,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
     },
+    signInWithGoogle: async () => {
+      if ((await AsyncStorage.getItem(REMEMBER_LOGIN_KEY).catch(() => "true")) === "false") {
+        allowCurrentSessionRef.current = true;
+      }
+      const redirectTo = Linking.createURL("auth");
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: "select_account" },
+        },
+      });
+      if (error) throw error;
+      if (!data.url) throw new Error("Chưa nhận được liên kết đăng nhập Google");
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (result.type !== "success") return "cancelled";
+      await createSessionFromAuthUrl(result.url);
+      return "success";
+    },
     signUp: async (displayName, email, password) => {
       if ((await AsyncStorage.getItem(REMEMBER_LOGIN_KEY).catch(() => "true")) === "false") allowCurrentSessionRef.current = true;
       const { data, error } = await supabase.auth.signUp({
@@ -150,7 +207,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => {
       allowCurrentSessionRef.current = false;
-      const { error } = await supabase.auth.signOut();
+      await disablePushDevice(session?.user.id ?? null);
+      const { error } = await supabase.auth.signOut({ scope: "local" });
       if (error) throw error;
     },
     resetPassword: async (email) => {
@@ -160,6 +218,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     updatePassword: async (password) => {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
+    },
+    requestEmailChange: async (email) => {
+      if (!session) throw new Error("Bạn chưa đăng nhập");
+      const normalized = email.trim().toLocaleLowerCase("vi");
+      if (!/^\S+@\S+\.\S+$/.test(normalized)) throw new Error("Email mới chưa đúng định dạng");
+      if (normalized === session.user.email?.toLocaleLowerCase("vi")) throw new Error("Email mới đang trùng email hiện tại");
+      const { error } = await supabase.auth.updateUser({ email: normalized }, { emailRedirectTo: Linking.createURL("profile") });
+      if (error) throw error;
+    },
+    signOutOtherDevices: async () => {
+      const { error } = await supabase.auth.signOut({ scope: "others" });
+      if (error) throw error;
+    },
+    signOutAllDevices: async () => {
+      await disablePushDevice(session?.user.id ?? null);
+      const { error } = await supabase.auth.signOut({ scope: "global" });
+      if (error) throw error;
+    },
+    deleteAccount: async () => {
+      if (!session) throw new Error("Bạn chưa đăng nhập");
+      await disablePushDevice(session.user.id);
+      const { data, error } = await supabase.functions.invoke<{ ok?: boolean; error?: string }>("delete-account", { body: {} });
+      if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? "Chưa thể xóa tài khoản");
+      allowCurrentSessionRef.current = false;
+      await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+      setSession(null);
+      setProfile(null);
     },
     updateProfile: async (displayName) => {
       if (!session?.user.id) throw new Error("Bạn chưa đăng nhập");

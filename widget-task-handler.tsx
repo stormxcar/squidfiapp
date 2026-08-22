@@ -1,16 +1,24 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { WidgetTaskHandlerProps } from "react-native-android-widget";
-import { BalanceWidget } from "@/components/balance-widget";
+import { BalanceWidget, type BalanceWidgetSnapshot } from "@/components/balance-widget";
+import { BALANCE_WIDGET_KEY, defaultWidgetPreferences } from "@/lib/balance-widget";
 
-const BALANCE_WIDGET_KEY = "muc.balance-widget.snapshot";
+const emptySnapshot: BalanceWidgetSnapshot = {
+  balance: 0,
+  monthIncome: 0,
+  monthExpense: 0,
+  ...defaultWidgetPreferences,
+};
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
-  let stored: string | null = null;
-  try { stored = await AsyncStorage.getItem(BALANCE_WIDGET_KEY); } catch { stored = null; }
-  let snapshot: { balance?: number; updatedAt?: string } | null = null;
-  try { snapshot = stored ? JSON.parse(stored) as { balance?: number; updatedAt?: string } : null; } catch { snapshot = null; }
-  const balance = Number(snapshot?.balance ?? 0);
+  let snapshot = emptySnapshot;
+  try {
+    const stored = await AsyncStorage.getItem(BALANCE_WIDGET_KEY);
+    if (stored) snapshot = { ...emptySnapshot, ...(JSON.parse(stored) as BalanceWidgetSnapshot) };
+  } catch {
+    snapshot = emptySnapshot;
+  }
   if (props.widgetAction === "WIDGET_ADDED" || props.widgetAction === "WIDGET_UPDATE" || props.widgetAction === "WIDGET_RESIZED") {
-    props.renderWidget(<BalanceWidget balance={Number.isFinite(balance) ? balance : 0} updatedAt={snapshot?.updatedAt} />);
+    props.renderWidget(<BalanceWidget {...snapshot} />);
   }
 }

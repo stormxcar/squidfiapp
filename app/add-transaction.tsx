@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Platform,
@@ -20,12 +21,17 @@ import { useFinance } from "@/data/finance-context";
 import { InfoButton } from "@/components/info-button";
 import { useBlocking } from "@/data/blocking-context";
 import { useToast } from "@/data/toast-context";
-import { formatVndInput, numberToVietnameseWords, vndInputError } from "@/domain/money";
+import {
+  formatVndInput,
+  numberToVietnameseWords,
+  vndInputError,
+} from "@/domain/money";
 import { SelectField, type SelectOption } from "@/components/selection-sheet";
 import {
   DateRangePicker,
   formatDisplayDate,
 } from "@/components/date-range-picker";
+import { supabase } from "@/lib/supabase";
 
 type Kind = "Chi" | "Thu" | "Chuyển";
 const kinds: Kind[] = ["Chi", "Thu", "Chuyển"];
@@ -40,44 +46,197 @@ export default function AddTransactionScreen() {
     () => StyleSheet.create(createStyles(colors) as any),
     [colors],
   );
-  const { addTransaction, accounts, categories } = useFinance();
-  const params = useLocalSearchParams<{ amount?: string; note?: string; occurredOn?: string }>();
+  const {
+    addTransaction,
+    updateTransaction,
+    getTransactionDetails,
+    accounts,
+    categories,
+    merchants,
+  } = useFinance();
+  const params = useLocalSearchParams<{
+    amount?: string;
+    note?: string;
+    occurredOn?: string;
+    transactionId?: string;
+  }>();
   const { runBlocking } = useBlocking();
   const { showToast } = useToast();
   const [kind, setKind] = useState<Kind>("Chi");
-  const [amount, setAmount] = useState(() => params.amount ? formatVndInput(params.amount) : "");
+  const [amount, setAmount] = useState(() =>
+    params.amount ? formatVndInput(params.amount) : "",
+  );
   const [note, setNote] = useState(() => params.note ?? "");
   const [account, setAccount] = useState("");
   const [destinationAccount, setDestinationAccount] = useState("");
   const [category, setCategory] = useState("");
-  const [occurredOn, setOccurredOn] = useState(() => params.occurredOn || todayIso());
+  const [categoryRuleHint, setCategoryRuleHint] = useState("");
+  const [merchantId, setMerchantId] = useState("");
+  const [occurredOn, setOccurredOn] = useState(
+    () => params.occurredOn || todayIso(),
+  );
   const [dateOpen, setDateOpen] = useState(false);
   const [segmentWidth, setSegmentWidth] = useState(0);
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState("");
+  const [loadingExisting, setLoadingExisting] = useState(
+    Boolean(params.transactionId),
+  );
+  const loadedTransactionId = useRef<string | null>(null);
+  const categoryTouchedRef = useRef(false);
+  const visibleKinds = useMemo(
+    () =>
+      !params.transactionId
+        ? kinds
+        : kind === "Chuyển"
+          ? (["Chuyển"] as Kind[])
+          : (["Chi", "Thu"] as Kind[]),
+    [kind, params.transactionId],
+  );
   const segmentX = useRef(new Animated.Value(0)).current;
-  const accountOptions = useMemo<SelectOption<string>[]>(() => accounts.map((item) => ({
-    value: item.name,
-    label: item.name,
-    description: item.type === "bank" ? "Tài khoản ngân hàng" : item.type === "cash" ? "Tiền mặt" : "Ví điện tử",
-    icon: item.type === "bank" ? "card-outline" : item.type === "cash" ? "cash-outline" : "wallet-outline",
-  })), [accounts]);
-  const destinationOptions = useMemo(() => accountOptions.filter((item) => item.value !== account), [account, accountOptions]);
-  const wantedCategoryKind = kind === "Thu" ? "income" : kind === "Chuyển" ? "transfer" : "expense";
-  const categoryOptions = useMemo<SelectOption<string>[]>(() => categories
-    .filter((item) => item.kind === wantedCategoryKind)
-    .map((item) => ({ value: item.name, label: item.name, icon: item.icon as keyof typeof Ionicons.glyphMap })), [categories, wantedCategoryKind]);
+  const accountOptions = useMemo<SelectOption<string>[]>(
+    () =>
+      accounts.map((item) => ({
+        value: item.name,
+        label: item.name,
+        description:
+          item.type === "bank"
+            ? "Tài khoản ngân hàng"
+            : item.type === "cash"
+              ? "Tiền mặt"
+              : "Ví điện tử",
+        icon:
+          item.type === "bank"
+            ? "card-outline"
+            : item.type === "cash"
+              ? "cash-outline"
+              : "wallet-outline",
+      })),
+    [accounts],
+  );
+  const destinationOptions = useMemo(
+    () => accountOptions.filter((item) => item.value !== account),
+    [account, accountOptions],
+  );
+  const wantedCategoryKind =
+    kind === "Thu" ? "income" : kind === "Chuyển" ? "transfer" : "expense";
+  const categoryOptions = useMemo<SelectOption<string>[]>(
+    () =>
+      categories
+        .filter((item) => item.kind === wantedCategoryKind)
+        .map((item) => ({
+          value: item.name,
+          label: item.name,
+          icon: item.icon as keyof typeof Ionicons.glyphMap,
+        })),
+    [categories, wantedCategoryKind],
+  );
+  const merchantOptions = useMemo<SelectOption<string>[]>(
+    () => [
+      { value: "none", label: "Không chọn merchant" },
+      ...merchants
+        .filter((item) => !item.archived)
+        .map((item) => ({
+          value: item.id,
+          label: item.name,
+          icon: "storefront-outline" as const,
+        })),
+    ],
+    [merchants],
+  );
   useEffect(() => {
-    if (!accounts.some((item) => item.name === account)) setAccount(accounts[0]?.name ?? "");
+    if (!accounts.some((item) => item.name === account))
+      setAccount(accounts[0]?.name ?? "");
   }, [account, accounts]);
   useEffect(() => {
-    if (!destinationOptions.some((item) => item.value === destinationAccount)) setDestinationAccount(destinationOptions[0]?.value ?? "");
+    if (!destinationOptions.some((item) => item.value === destinationAccount))
+      setDestinationAccount(destinationOptions[0]?.value ?? "");
   }, [destinationAccount, destinationOptions]);
   useEffect(() => {
-    if (!categoryOptions.some((item) => item.value === category)) setCategory(categoryOptions[0]?.value ?? "");
+    if (!categoryOptions.some((item) => item.value === category))
+      setCategory(categoryOptions[0]?.value ?? "");
   }, [category, categoryOptions]);
+  useEffect(() => {
+    if (params.transactionId || kind === "Chuyển" || categoryTouchedRef.current)
+      return;
+    const accountId = accounts.find((item) => item.name === account)?.id;
+    const timer = setTimeout(() => {
+      void supabase
+        .rpc("match_transaction_category_rule", {
+          p_kind: kind === "Thu" ? "income" : "expense",
+          p_note: note,
+          p_account_id: accountId ?? null,
+          p_merchant_id: merchantId || null,
+        })
+        .then(({ data, error }) => {
+          if (error || categoryTouchedRef.current) return;
+          const match = Array.isArray(data) ? data[0] : null;
+          if (match?.category_name) {
+            setCategory(match.category_name);
+            setCategoryRuleHint(`Đã áp dụng quy tắc “${match.rule_name}”`);
+          } else setCategoryRuleHint("");
+        });
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [account, accounts, kind, merchantId, note, params.transactionId]);
+  useEffect(() => {
+    const transactionId = params.transactionId;
+    if (
+      !transactionId ||
+      !accounts.length ||
+      loadedTransactionId.current === transactionId
+    )
+      return;
+    loadedTransactionId.current = transactionId;
+    setLoadingExisting(true);
+    void getTransactionDetails(transactionId)
+      .then((details) => {
+        const item = details.transaction;
+        const nextKind: Kind =
+          item.kind === "income"
+            ? "Thu"
+            : item.kind === "transfer"
+              ? "Chuyển"
+              : "Chi";
+        setKind(nextKind);
+        segmentX.setValue(nextKind === "Thu" ? 1 : 0);
+        setAmount(formatVndInput(String(Math.abs(item.amount))));
+        setNote(item.title);
+        setAccount(
+          accounts.find((entry) => entry.id === details.sourceAccountId)
+            ?.name ?? item.account,
+        );
+        setDestinationAccount(
+          accounts.find((entry) => entry.id === details.destinationAccountId)
+            ?.name ?? "",
+        );
+        setCategory(item.category);
+        setMerchantId(item.merchantId ?? "");
+        setOccurredOn(item.occurredOn);
+        setExpectedUpdatedAt(item.updatedAt);
+      })
+      .catch((error) => {
+        showToast(
+          error instanceof Error ? error.message : "Chưa thể tải giao dịch.",
+          "error",
+        );
+        router.back();
+      })
+      .finally(() => setLoadingExisting(false));
+  }, [
+    accounts,
+    getTransactionDetails,
+    params.transactionId,
+    segmentX,
+    showToast,
+  ]);
   const chooseKind = (next: Kind) => {
+    if (params.transactionId && (kind === "Chuyển") !== (next === "Chuyển"))
+      return;
     setKind(next);
+    categoryTouchedRef.current = false;
+    setCategoryRuleHint("");
     Animated.spring(segmentX, {
-      toValue: kinds.indexOf(next),
+      toValue: visibleKinds.indexOf(next),
       useNativeDriver: true,
       stiffness: 260,
       damping: 28,
@@ -93,9 +252,11 @@ export default function AddTransactionScreen() {
       return;
     }
     try {
-      await runBlocking(
-        () =>
-          addTransaction({
+      const saveResult = await runBlocking(async () => {
+        if (params.transactionId) {
+          await updateTransaction({
+            id: params.transactionId,
+            expectedUpdatedAt,
             kind,
             amountInput: amount,
             note,
@@ -103,17 +264,41 @@ export default function AddTransactionScreen() {
             category,
             occurredOn,
             destinationAccount,
-          }),
-        "Đang lưu giao dịch",
-      );
+            merchantId: merchantId || null,
+          });
+          return "synced" as const;
+        }
+        return addTransaction({
+          kind,
+          amountInput: amount,
+          note,
+          account,
+          category,
+          occurredOn,
+          destinationAccount,
+          merchantId: merchantId || null,
+        });
+      }, "Đang lưu giao dịch");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast(`Giao dịch đã được thêm vào ${account}.`, "success");
+      showToast(
+        params.transactionId
+          ? "Giao dịch đã được cập nhật."
+          : saveResult === "queued"
+            ? "Đã lưu an toàn trên thiết bị. Giao dịch sẽ tự đồng bộ khi có mạng."
+            : `Giao dịch đã được thêm vào ${account}.`,
+        "success",
+      );
       router.back();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : "Có lỗi khi xử lý giao dịch. Dữ liệu nhập vẫn được giữ để bạn thử lại.", "error");
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Có lỗi khi xử lý giao dịch. Dữ liệu nhập vẫn được giữ để bạn thử lại.",
+        "error",
+      );
     }
   };
-  const indicatorWidth = Math.max(0, segmentWidth / kinds.length);
+  const indicatorWidth = Math.max(0, segmentWidth / visibleKinds.length);
   const amountValue = amount ? Number(amount.replace(/\D/g, "")) : 0;
   const amountError = vndInputError(amount);
 
@@ -133,145 +318,228 @@ export default function AddTransactionScreen() {
           >
             <Ionicons name="close" size={23} color={colors.ink} />
           </Pressable>
-          <Text style={styles.title}>Thêm giao dịch</Text>
+          <Text style={styles.title}>
+            {params.transactionId ? "Sửa giao dịch" : "Thêm giao dịch"}
+          </Text>
           <InfoButton
             title="Loại giao dịch"
             body="Chi làm giảm số dư, Thu làm tăng số dư, Chuyển ghi nhận tiền đi giữa hai tài khoản của bạn."
           />
         </View>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          <View
-            style={styles.segment}
-            onLayout={(event) =>
-              setSegmentWidth(event.nativeEvent.layout.width - 8)
-            }
+        {loadingExisting ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.tide} />
+            <Text style={styles.loadingText}>Đang tải giao dịch…</Text>
+          </View>
+        ) : (
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.segmentIndicator,
-                {
-                  width: indicatorWidth,
-                  transform: [
-                    { translateX: Animated.multiply(segmentX, indicatorWidth) },
-                  ],
-                },
-              ]}
-            />
-            {kinds.map((item) => (
-              <Pressable
-                key={item}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: kind === item }}
-                onPress={() => chooseKind(item)}
-                style={styles.segmentItem}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    kind === item && styles.segmentTextActive,
-                  ]}
-                >
-                  {item}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {params.amount || params.note ? <View style={styles.ocrNotice}><Ionicons name="sparkles-outline" size={16} color={colors.tide} /><Text style={styles.ocrNoticeText}>Bản nháp từ OCR — kiểm tra lại trước khi lưu</Text></View> : null}
-          <Text style={styles.label}>Số tiền</Text>
-          <View style={styles.amountRow}>
-            <TextInput
-              autoFocus
-              keyboardType="number-pad"
-              value={amount}
-              onChangeText={(value) => setAmount(formatVndInput(value))}
-              placeholder="0"
-              placeholderTextColor={colors.inkMuted}
-              style={styles.amount}
-              accessibilityLabel="Số tiền"
-            />
-            <Text style={styles.currency}>đ</Text>
-          </View>
-          <Text style={styles.amountWords}>
-            {amountError ? amountError : amountValue > 0
-              ? numberToVietnameseWords(amountValue)
-              : "Nhập số tiền để xem cách đọc bằng chữ"}
-          </Text>
-          <View style={styles.fields}>
-            <SelectField
-              icon="wallet-outline"
-              label={kind === "Chuyển" ? "Tài khoản gửi" : "Tài khoản"}
-              value={account}
-              options={accountOptions}
-              onChange={setAccount}
-            />
-            {kind === "Chuyển" ? <SelectField
-              icon="arrow-forward-circle-outline"
-              label="Tài khoản nhận"
-              value={destinationAccount}
-              options={destinationOptions}
-              onChange={setDestinationAccount}
-            /> : <SelectField
-              icon="restaurant-outline"
-              label="Danh mục"
-              value={category}
-              options={categoryOptions}
-              onChange={setCategory}
-            />}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Ngày giao dịch, ${formatDisplayDate(occurredOn)}`}
-              onPress={() => setDateOpen(true)}
-              style={({ pressed }) => [
-                styles.dateField,
-                pressed && styles.pressed,
-              ]}
+            <View
+              style={styles.segment}
+              onLayout={(event) =>
+                setSegmentWidth(event.nativeEvent.layout.width - 8)
+              }
             >
-              <View style={styles.fieldIcon}>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.segmentIndicator,
+                  {
+                    width: indicatorWidth,
+                    transform: [
+                      {
+                        translateX: Animated.multiply(segmentX, indicatorWidth),
+                      },
+                    ],
+                  },
+                ]}
+              />
+              {visibleKinds.map((item) => (
+                <Pressable
+                  key={item}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: kind === item }}
+                  onPress={() => chooseKind(item)}
+                  style={styles.segmentItem}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      kind === item && styles.segmentTextActive,
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {params.amount || params.note ? (
+              <View style={styles.ocrNotice}>
                 <Ionicons
-                  name="calendar-outline"
-                  size={19}
+                  name="sparkles-outline"
+                  size={16}
                   color={colors.tide}
                 />
-              </View>
-              <View style={styles.fieldBody}>
-                <Text style={styles.fieldLabel}>Ngày giao dịch</Text>
-                <Text style={styles.fieldValue}>
-                  {formatDisplayDate(occurredOn)}
+                <Text style={styles.ocrNoticeText}>
+                  Bản nháp từ OCR — kiểm tra lại trước khi lưu
                 </Text>
               </View>
-              <Ionicons name="calendar" size={18} color={colors.tide} />
-            </Pressable>
-            <View style={styles.noteField}>
-              <View style={styles.fieldIcon}>
-                <Ionicons name="create-outline" size={19} color={colors.tide} />
-              </View>
-              <View style={styles.fieldBody}>
-                <Text style={styles.fieldLabel}>Ghi chú</Text>
-                <TextInput
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="Thêm nội dung"
-                  placeholderTextColor={colors.inkMuted}
-                  style={styles.noteInput}
-                  accessibilityLabel="Ghi chú"
-                  returnKeyType="done"
+            ) : null}
+            <Text style={styles.label}>Số tiền</Text>
+            <View style={styles.amountRow}>
+              <TextInput
+                autoFocus
+                keyboardType="number-pad"
+                value={amount}
+                onChangeText={(value) => setAmount(formatVndInput(value))}
+                placeholder="0"
+                placeholderTextColor={colors.inkMuted}
+                style={styles.amount}
+                accessibilityLabel="Số tiền"
+              />
+              <Text style={styles.currency}>đ</Text>
+            </View>
+            <Text style={styles.amountWords}>
+              {amountError
+                ? amountError
+                : amountValue > 0
+                  ? numberToVietnameseWords(amountValue)
+                  : "Nhập số tiền để xem cách đọc bằng chữ"}
+            </Text>
+            <View style={styles.fields}>
+              <SelectField
+                icon="wallet-outline"
+                label={kind === "Chuyển" ? "Tài khoản gửi" : "Tài khoản"}
+                value={account}
+                options={accountOptions}
+                onChange={setAccount}
+              />
+              {kind === "Chuyển" ? (
+                <SelectField
+                  icon="arrow-forward-circle-outline"
+                  label="Tài khoản nhận"
+                  value={destinationAccount}
+                  options={destinationOptions}
+                  onChange={setDestinationAccount}
                 />
+              ) : (
+                <SelectField
+                  icon="restaurant-outline"
+                  label="Danh mục"
+                  value={category}
+                  options={categoryOptions}
+                  onChange={(value) => {
+                    categoryTouchedRef.current = true;
+                    setCategoryRuleHint("");
+                    setCategory(value);
+                  }}
+                />
+              )}
+              {categoryRuleHint && kind !== "Chuyển" ? (
+                <View style={styles.ruleHint}>
+                  <Ionicons
+                    name="flash-outline"
+                    size={15}
+                    color={colors.tide}
+                  />
+                  <Text style={styles.ruleHintText}>{categoryRuleHint}</Text>
+                </View>
+              ) : null}
+              {kind !== "Chuyển" ? (
+                <SelectField
+                  icon="storefront-outline"
+                  label="Merchant / người nhận (tùy chọn)"
+                  value={merchantId || "none"}
+                  options={merchantOptions}
+                  onChange={(value) => {
+                    setMerchantId(value === "none" ? "" : value);
+                    const merchant = merchants.find(
+                      (item) => item.id === value,
+                    );
+                    const suggested = categories.find(
+                      (item) => item.id === merchant?.defaultCategoryId,
+                    );
+                    if (suggested?.kind === wantedCategoryKind)
+                      setCategory(suggested.name);
+                  }}
+                />
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Ngày giao dịch, ${formatDisplayDate(occurredOn)}`}
+                onPress={() => setDateOpen(true)}
+                style={({ pressed }) => [
+                  styles.dateField,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.fieldIcon}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={19}
+                    color={colors.tide}
+                  />
+                </View>
+                <View style={styles.fieldBody}>
+                  <Text style={styles.fieldLabel}>Ngày giao dịch</Text>
+                  <Text style={styles.fieldValue}>
+                    {formatDisplayDate(occurredOn)}
+                  </Text>
+                </View>
+                <Ionicons name="calendar" size={18} color={colors.tide} />
+              </Pressable>
+              <View style={styles.noteField}>
+                <View style={styles.fieldIcon}>
+                  <Ionicons
+                    name="create-outline"
+                    size={19}
+                    color={colors.tide}
+                  />
+                </View>
+                <View style={styles.fieldBody}>
+                  <Text style={styles.fieldLabel}>Ghi chú</Text>
+                  <TextInput
+                    value={note}
+                    onChangeText={setNote}
+                    placeholder="Thêm nội dung"
+                    placeholderTextColor={colors.inkMuted}
+                    style={styles.noteInput}
+                    accessibilityLabel="Ghi chú"
+                    returnKeyType="done"
+                  />
+                </View>
               </View>
             </View>
-          </View>
-        </ScrollView>
+          </ScrollView>
+        )}
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
+            disabled={
+              loadingExisting ||
+              Boolean(amountError) ||
+              !account ||
+              !category ||
+              (kind === "Chuyển" && !destinationAccount)
+            }
             onPress={save}
-            style={({ pressed }) => [styles.save, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.save,
+              (loadingExisting ||
+                Boolean(amountError) ||
+                !account ||
+                !category ||
+                (kind === "Chuyển" && !destinationAccount)) &&
+                styles.saveDisabled,
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.saveText}>Lưu giao dịch</Text>
+            <Text style={styles.saveText}>
+              {params.transactionId ? "Lưu thay đổi" : "Lưu giao dịch"}
+            </Text>
           </Pressable>
         </View>
         <DateRangePicker
@@ -402,7 +670,12 @@ const createStyles = (colors: AppColors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  fieldBody: { flex: 1, minWidth: 0, marginLeft: space.md, marginRight: space.sm },
+  fieldBody: {
+    flex: 1,
+    minWidth: 0,
+    marginLeft: space.md,
+    marginRight: space.sm,
+  },
   fieldLabel: {
     fontFamily: "BeVietnamPro_400Regular",
     color: colors.inkMuted,
@@ -440,6 +713,47 @@ const createStyles = (colors: AppColors) => ({
     fontSize: 14,
   },
   pressed: { opacity: 0.72, transform: [{ scale: 0.98 }] },
-  ocrNotice: { flexDirection: "row", alignItems: "center", gap: space.sm, alignSelf: "center", backgroundColor: colors.tideSoft, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.sm, marginTop: space.xl },
-  ocrNoticeText: { color: colors.tide, fontFamily: "BeVietnamPro_500Medium", fontSize: 10 },
+  saveDisabled: { opacity: 0.45 },
+  loading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.sm,
+  },
+  loadingText: {
+    fontFamily: "BeVietnamPro_400Regular",
+    color: colors.inkMuted,
+    fontSize: 11,
+  },
+  ocrNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    alignSelf: "center",
+    backgroundColor: colors.tideSoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    marginTop: space.xl,
+  },
+  ocrNoticeText: {
+    color: colors.tide,
+    fontFamily: "BeVietnamPro_500Medium",
+    fontSize: 10,
+  },
+  ruleHint: {
+    minHeight: 38,
+    paddingHorizontal: space.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.mist,
+  },
+  ruleHintText: {
+    flex: 1,
+    color: colors.tide,
+    fontFamily: "BeVietnamPro_500Medium",
+    fontSize: 9,
+  },
 });

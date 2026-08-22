@@ -163,21 +163,16 @@ function NotchedBarShape({
   stroke: string;
 }) {
   const center = width / 2;
-  const fabRadius = 29;
-  const notchGap = 8;
-  const fabCenterLift = 6;
-  const transition = 8;
-  const notchHalf = fabRadius + notchGap + transition;
-  const curveEdge = fabRadius + notchGap - fabCenterLift;
-  const depth = fabRadius + notchGap - fabCenterLift;
+  const notchHalf = 45;
+  const depth = 31;
   const corner = 18;
   const path = [
     `M ${corner} 0`,
     `H ${center - notchHalf}`,
-    `C ${center - (notchHalf - transition)} 0 ${center - (curveEdge + 3)} 4 ${center - curveEdge} 12`,
-    `C ${center - (curveEdge - 7)} 22 ${center - 10} ${depth} ${center} ${depth}`,
-    `C ${center + 10} ${depth} ${center + (curveEdge - 7)} 22 ${center + curveEdge} 12`,
-    `C ${center + (curveEdge + 3)} 4 ${center + (notchHalf - transition)} 0 ${center + notchHalf} 0`,
+    `C ${center - 35} 0 ${center - 29} 4 ${center - 23} 12`,
+    `C ${center - 16} 22 ${center - 10} ${depth} ${center} ${depth}`,
+    `C ${center + 10} ${depth} ${center + 16} 22 ${center + 23} 12`,
+    `C ${center + 29} 4 ${center + 35} 0 ${center + notchHalf} 0`,
     `H ${width - corner}`,
     `Q ${width} 0 ${width} ${corner}`,
     `V ${height - corner}`,
@@ -275,19 +270,21 @@ function TabItem({
           },
         ]}
       >
-        <View
-          style={[
-            styles.iconWrap,
-            center && styles.centerIconWrap,
-            { backgroundColor: center ? colors.tide : "transparent" },
-          ]}
-        >
-          <Ionicons
-            name={focused ? meta.activeIcon : meta.icon}
-            size={center ? 25 : 21}
-            color={center ? colors.white : focused ? colors.tide : colors.inkMuted}
-          />
-        </View>
+        {center ? (
+          <View style={[styles.centerFabFrame, { backgroundColor: colors.paper }]}>
+            <View style={[styles.iconWrap, styles.centerIconWrap, { backgroundColor: colors.tide }]}>
+              <Ionicons name={focused ? meta.activeIcon : meta.icon} size={25} color={colors.white} />
+            </View>
+          </View>
+        ) : (
+          <View style={[styles.iconWrap, { backgroundColor: "transparent" }]}>
+            <Ionicons
+              name={focused ? meta.activeIcon : meta.icon}
+              size={21}
+              color={focused ? colors.tide : colors.inkMuted}
+            />
+          </View>
+        )}
       </Animated.View>
       {center ? null : (
         <Animated.Text
@@ -366,7 +363,17 @@ const styles = StyleSheet.create({
   },
   labelActive: { fontFamily: "BeVietnamPro_600SemiBold" },
   centerItem: { zIndex: 4, paddingTop: 0 },
-  centerIconSlot: { height: 58, marginTop: -35 },
+  // 8px transparent/paper frame around the 58px FAB creates the visible
+  // breathing room on both sides and below the notch.
+  centerIconSlot: { height: 74, marginTop: -43 },
+  centerFabFrame: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    padding: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   centerIconWrap: {
     width: 58,
     height: 58,

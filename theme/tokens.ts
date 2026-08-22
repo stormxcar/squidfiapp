@@ -34,6 +34,22 @@ export const darkColors = {
   overlay: "rgba(2, 8, 7, 0.78)",
 } as const;
 
+export type AccentPreset = {
+  key: string;
+  label: string;
+  hex: string;
+};
+
+/** Curated accents keep the app expressive without losing readable contrast. */
+export const accentPresets: AccentPreset[] = [
+  { key: "tide", label: "Xanh Mực", hex: "#176B62" },
+  { key: "ocean", label: "Xanh biển", hex: "#2563EB" },
+  { key: "violet", label: "Tím nho", hex: "#7C3AED" },
+  { key: "rose", label: "Hồng mận", hex: "#BE123C" },
+  { key: "amber", label: "Hổ phách", hex: "#B45309" },
+  { key: "slate", label: "Xám xanh", hex: "#475569" },
+];
+
 export type AppColors = { [Key in keyof typeof colors]: string };
 
 export const radius = { field: 12, card: 16, pill: 999 } as const;

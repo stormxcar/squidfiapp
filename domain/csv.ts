@@ -10,6 +10,19 @@ export type CsvColumnMapping = {
   category: number | undefined;
 };
 
+/** Escapes one CSV cell and neutralizes spreadsheet formula injection. */
+export function csvCell(value: unknown) {
+  const raw = String(value ?? "");
+  const safe = typeof value === "string" && /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Keeps imported text as text when a spreadsheet opens the generated file. */
+export function spreadsheetText(value: unknown) {
+  const raw = String(value ?? "");
+  return typeof value === "string" && /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+}
+
 /** Parses RFC 4180-style CSV, including quoted commas, escaped quotes and newlines. */
 export function parseCsv(input: string): CsvTable {
   const rows: string[][] = [];
@@ -35,7 +48,9 @@ export function parseCsv(input: string): CsvTable {
   }
   if (cell.length > 0 || row.length > 0) { row.push(cell.trim()); if (row.some((value) => value.length > 0)) rows.push(row); }
   const headers = (rows.shift() ?? []).map((header) => header.replace(/^\uFEFF/, "").trim());
-  return { headers, rows: rows.filter((values) => values.length === headers.length) };
+  // Preserve malformed rows so preview can report them instead of silently
+  // dropping bank data. Missing cells are consumed as empty strings.
+  return { headers, rows };
 }
 
 export function normalizeCsvHeader(value: string) {

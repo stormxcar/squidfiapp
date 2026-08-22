@@ -25,18 +25,26 @@ Deno.serve(async (request) => {
     return response({ error: "Thiếu SUPABASE_URL" }, 500);
   }
 
+  const invocationId = request.headers.get("X-Invocation-Id") ?? crypto.randomUUID();
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
   try {
-    const supabase = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
     const { data, error } = await supabase.rpc("generate_all_due_recurring_transactions", {
       p_limit: 500,
+      p_invocation_id: invocationId,
     });
     if (error) throw error;
+    const { data: billNotifications, error: billError } = await supabase.rpc("enqueue_due_bill_notifications", {
+      p_horizon_days: 3,
+    });
+    if (billError) throw billError;
 
-    return response({ ok: true, result: data });
+    return response({ ok: true, invocationId, result: data, billNotifications: Number(billNotifications ?? 0) });
   } catch (error) {
-    console.error("recurring-transactions-cron failed", error instanceof Error ? error.message : "unknown error");
-    return response({ error: "Không thể tạo giao dịch định kỳ đến hạn" }, 500);
+    const safeMessage = error instanceof Error ? error.message.slice(0, 500) : "unknown error";
+    await supabase.from("automation_runs").upsert({ job_name: "recurring-transactions-cron", invocation_id: invocationId, status: "failed", error_code: "EDGE_RPC_ERROR", error_message: safeMessage, finished_at: new Date().toISOString() }, { onConflict: "invocation_id" });
+    console.error("recurring-transactions-cron failed", safeMessage);
+    return response({ error: "Không thể tạo giao dịch định kỳ đến hạn", invocationId }, 500);
   }
 });

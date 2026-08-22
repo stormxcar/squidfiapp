@@ -1,0 +1,14 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { FINANCE_CACHE_VERSION, MAX_OFFLINE_OPERATIONS, isFreshCache, retryDelayMs, trimCacheTransactions } from "@/domain/offline";
+
+export type OfflineTransactionPayload={requestId:string;kind:"expense"|"income"|"transfer";amountMinor:number;note:string;occurredOn:string;accountId:string;categoryId:string;destinationAccountId:string|null;merchantId:string|null};
+export type OfflineOperation={id:string;userId:string;payload:OfflineTransactionPayload;attempts:number;nextAttemptAt:number;createdAt:number};
+export type FinanceCachePayload={transactions:unknown[];accounts:unknown[];categories:unknown[];archivedCategories:unknown[];merchants:unknown[];rawBudgets:unknown[];budgetSpent:[string,number][];budgetForecast:[string,{rollover:number;projected:number;overrun:number}][];summary:unknown};
+const cacheKey=(userId:string)=>`muc.finance.cache.v${FINANCE_CACHE_VERSION}.${userId}`; const queueKey=(userId:string)=>`muc.finance.queue.v1.${userId}`;
+
+export async function readFinanceCache(userId:string){const raw=await AsyncStorage.getItem(cacheKey(userId));if(!raw)return null;try{const parsed=JSON.parse(raw);if(parsed?.version!==FINANCE_CACHE_VERSION||!isFreshCache(Number(parsed.savedAt))||!parsed.payload)return null;return parsed.payload as FinanceCachePayload;}catch{return null;}}
+export async function writeFinanceCache(userId:string,payload:FinanceCachePayload){const safe={...payload,transactions:trimCacheTransactions(payload.transactions)};await AsyncStorage.setItem(cacheKey(userId),JSON.stringify({version:FINANCE_CACHE_VERSION,savedAt:Date.now(),payload:safe}));}
+export async function readOfflineQueue(userId:string):Promise<OfflineOperation[]>{const raw=await AsyncStorage.getItem(queueKey(userId));if(!raw)return[];try{const parsed=JSON.parse(raw);return Array.isArray(parsed)?parsed.filter((item)=>item?.userId===userId).slice(0,MAX_OFFLINE_OPERATIONS):[];}catch{return[];}}
+export async function enqueueOfflineTransaction(userId:string,payload:OfflineTransactionPayload){const queue=await readOfflineQueue(userId);if(queue.length>=MAX_OFFLINE_OPERATIONS)throw new Error("Hàng đợi offline đã đầy. Hãy kết nối mạng để đồng bộ trước.");const operation:OfflineOperation={id:payload.requestId,userId,payload,attempts:0,nextAttemptAt:0,createdAt:Date.now()};await AsyncStorage.setItem(queueKey(userId),JSON.stringify([...queue.filter((item)=>item.id!==operation.id),operation]));return operation;}
+export async function replaceOfflineQueue(userId:string,queue:OfflineOperation[]){await AsyncStorage.setItem(queueKey(userId),JSON.stringify(queue.slice(0,MAX_OFFLINE_OPERATIONS)));}
+export const failOfflineOperation=(operation:OfflineOperation)=>({...operation,attempts:operation.attempts+1,nextAttemptAt:Date.now()+retryDelayMs(operation.attempts)});

@@ -37,6 +37,9 @@ import { useToast } from "@/data/toast-context";
 import { ScreenHeader } from "@/components/ui";
 import { FinanceListSkeleton } from "@/components/skeleton";
 import { useDialog } from "@/data/dialog-context";
+import { useAuth } from "@/data/auth-context";
+import { BulkTransactionSheet } from "@/components/bulk-transaction-sheet";
+import { exportTransactionsCsvByIds } from "@/lib/export-utils";
 
 type SortValue = "newest" | "oldest" | "amountDesc" | "amountAsc" | "name";
 const sortOptions: SelectOption<SortValue>[] = [
@@ -81,6 +84,7 @@ export default function TransactionsScreen() {
     accounts: financeAccounts,
     deleteTransaction,
     deleteTransactions,
+    restoreDeletedTransactions,
     refresh,
     loadMore,
     hasMore,
@@ -89,7 +93,12 @@ export default function TransactionsScreen() {
     setTransactionQuery,
     duplicateTransaction,
     restoreDeletedTransaction,
+    transactionQuery,
+    getBulkTransactionSelection,
+    bulkUpdateTransactions,
+    bulkDuplicateTransactions,
   } = useFinance();
+  const { session } = useAuth();
   const { runBlocking } = useBlocking();
   const { showToast } = useToast();
   const { showDialog } = useDialog();
@@ -106,7 +115,8 @@ export default function TransactionsScreen() {
   const [pendingDateFilters, setPendingDateFilters] =
     useState<TransactionFilters>(emptyTransactionFilters);
   const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedRows, setSelectedRows] = useState<Map<string, "expense" | "income" | "transfer">>(new Map());
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -168,15 +178,58 @@ export default function TransactionsScreen() {
       return next;
     });
   };
-  const toggleSelected = (id: string) => setSelectedIds((current) => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
+  const toggleSelected = (item: (typeof visible)[number]) => setSelectedRows((current) => {
+    const next = new Map(current);
+    if (next.has(item.id)) next.delete(item.id); else next.set(item.id, item.kind);
     return next;
   });
-  const selectAllVisible = () => setSelectedIds((current) => current.size === visible.length ? new Set() : new Set(visible.map((item) => item.id)));
-  const clearSelection = () => { setSelectedIds(new Set()); setSelectionMode(false); };
+  const selectAllVisible = () => setSelectedRows((current) => {
+    const allVisibleSelected = visible.length > 0 && visible.every((item) => current.has(item.id));
+    if (allVisibleSelected) return new Map();
+    return new Map(visible.map((item) => [item.id, item.kind]));
+  });
+  const selectAllFiltered = () => void runBlocking(() => getBulkTransactionSelection(transactionQuery), "Đang chọn giao dịch").then((items) => {
+    setSelectedRows(new Map(items.map((item) => [item.id, item.kind])));
+    if (!items.length) showToast("Không có giao dịch phù hợp với bộ lọc.", "info");
+  }).catch((error) => showDialog({ title: "Chưa thể chọn tất cả", message: error instanceof Error ? error.message : "Vui lòng thu hẹp bộ lọc và thử lại.", tone: "warning", icon: "checkbox-outline" }));
+  const clearSelection = () => { setSelectedRows(new Map()); setSelectionMode(false); setBulkOpen(false); };
+  const selectedIds = [...selectedRows.keys()];
+  const selectedKinds = [...selectedRows.values()];
+  const finishBulkUpdate = (result: { updatedCount: number; skippedTransferCount: number }, action: string) => {
+    const skipped = result.skippedTransferCount ? ` Đã bỏ qua ${result.skippedTransferCount} bút toán chuyển khoản.` : "";
+    showToast(`${action} ${result.updatedCount} giao dịch.${skipped}`, "success");
+    clearSelection();
+  };
+  const runBulkUpdate = (changes: { accountId?: string; categoryId?: string; label?: string }, action: string) => {
+    setBulkOpen(false);
+    void runBlocking(() => bulkUpdateTransactions(selectedIds, changes), "Đang cập nhật giao dịch")
+      .then((result) => finishBulkUpdate(result, action))
+      .catch((error) => showDialog({ title: "Chưa thể cập nhật", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "create-outline" }));
+  };
+  const confirmBulkDuplicate = () => {
+    setBulkOpen(false);
+    const normalCount = selectedKinds.filter((kind) => kind !== "transfer").length;
+    showDialog({
+      title: `Nhân bản ${normalCount} giao dịch?`,
+      message: "Bản sao giữ nguyên ngày, tài khoản, danh mục và nhãn. Giao dịch chuyển khoản sẽ được bỏ qua.",
+      icon: "copy-outline",
+      actions: [
+        { label: "Hủy", variant: "secondary" },
+        { label: "Nhân bản", variant: "primary", onPress: () => void runBlocking(() => bulkDuplicateTransactions(selectedIds), "Đang nhân bản giao dịch").then((result) => { showToast(`Đã tạo ${result.duplicatedCount} bản sao${result.skippedTransferCount ? `, bỏ qua ${result.skippedTransferCount} chuyển khoản` : ""}.`, "success"); clearSelection(); }).catch((error) => showDialog({ title: "Chưa thể nhân bản", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "copy-outline" })) },
+      ],
+    });
+  };
+  const exportSelected = () => {
+    const userId = session?.user.id;
+    if (!userId) return;
+    setBulkOpen(false);
+    void runBlocking(() => exportTransactionsCsvByIds(userId, selectedIds), "Đang tạo file CSV")
+      .then(() => showToast(`Đã xuất ${selectedIds.length} giao dịch.`, "success"))
+      .catch((error) => showDialog({ title: "Chưa thể xuất CSV", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "download-outline" }));
+  };
   const confirmBulkDelete = () => {
-    const count = selectedIds.size;
+    setBulkOpen(false);
+    const count = selectedRows.size;
     if (!count) return;
     showDialog({
       title: `Xóa ${count} giao dịch?`,
@@ -185,7 +238,7 @@ export default function TransactionsScreen() {
       icon: "trash-outline",
       actions: [
         { label: "Hủy", variant: "secondary" },
-        { label: "Xóa tất cả", variant: "danger", onPress: () => void runBlocking(() => deleteTransactions([...selectedIds]), "Đang xóa giao dịch").then(() => { showToast(`Đã xóa ${count} giao dịch.`, "success"); clearSelection(); }).catch((error) => showDialog({ title: "Chưa thể xóa", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "trash-outline" })) },
+        { label: "Xóa tất cả", variant: "danger", onPress: () => void runBlocking(() => deleteTransactions(selectedIds), "Đang xóa giao dịch").then((batch) => { const actualCount = batch.transactions.length; showToast(`Đã xóa ${actualCount} giao dịch.`, "success", 6000, { label: "Hoàn tác", onPress: () => void runBlocking(() => restoreDeletedTransactions(batch), "Đang hoàn tác").then(() => showToast(`Đã khôi phục ${actualCount} giao dịch.`, "success")).catch((error) => showDialog({ title: "Chưa thể hoàn tác", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "refresh-outline" })) }); clearSelection(); }).catch((error) => showDialog({ title: "Chưa thể xóa", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "trash-outline" })) },
       ],
     });
   };
@@ -282,7 +335,7 @@ export default function TransactionsScreen() {
           )}
         </Pressable>
       </View>
-      {selectionMode ? <View style={[styles.bulkBar, { backgroundColor: colors.tideSoft }]}><View style={styles.bulkCopy}><Text style={[styles.bulkTitle, { color: colors.tide }]}>{selectedIds.size ? `Đã chọn ${selectedIds.size}` : "Chọn giao dịch"}</Text><Text style={[styles.bulkHint, { color: colors.inkMuted }]}>Có thể xử lý nhiều giao dịch cùng lúc</Text></View><Pressable accessibilityRole="button" onPress={selectAllVisible}><Text style={[styles.bulkAction, { color: colors.tide }]}>{selectedIds.size === visible.length && visible.length ? "Bỏ chọn" : "Chọn tất cả"}</Text></Pressable>{selectedIds.size ? <Pressable accessibilityRole="button" onPress={confirmBulkDelete} style={[styles.bulkDelete, { backgroundColor: colors.coral }]}><Ionicons name="trash-outline" size={17} color={colors.white} /></Pressable> : null}</View> : null}
+      {selectionMode ? <View style={[styles.bulkBar, { backgroundColor: colors.tideSoft }]}><View style={styles.bulkTop}><View style={styles.bulkCopy}><Text style={[styles.bulkTitle, { color: colors.tide }]}>{selectedRows.size ? `Đã chọn ${selectedRows.size}` : "Chọn giao dịch"}</Text><Text style={[styles.bulkHint, { color: colors.inkMuted }]}>Tối đa 1.000 giao dịch mỗi lần</Text></View>{selectedRows.size ? <Pressable accessibilityRole="button" onPress={() => setBulkOpen(true)} style={[styles.bulkManage, { backgroundColor: colors.tide }]}><Ionicons name="layers-outline" size={16} color={colors.white} /><Text style={styles.bulkManageText}>Xử lý</Text></Pressable> : null}</View><View style={styles.bulkChoices}><Pressable accessibilityRole="button" onPress={selectAllVisible} style={styles.bulkChoice}><Text style={[styles.bulkAction, { color: colors.tide }]}>{visible.length > 0 && visible.every((item) => selectedRows.has(item.id)) ? "Bỏ chọn trang" : "Chọn trang này"}</Text></Pressable><View style={[styles.bulkDivider, { backgroundColor: colors.mist }]} /><Pressable accessibilityRole="button" onPress={selectAllFiltered} style={styles.bulkChoice}><Text style={[styles.bulkAction, { color: colors.tide }]}>Chọn mọi kết quả lọc</Text></Pressable></View></View> : null}
       <FlatList
         data={visible}
         keyExtractor={(item) => item.id}
@@ -362,8 +415,8 @@ export default function TransactionsScreen() {
             label={item.title}
             onDelete={() => void runBlocking(() => deleteTransaction(item.id), "Đang xóa giao dịch").then(() => showToast(item.transferPairId ? "Đã xóa cặp chuyển khoản." : "Đã xóa giao dịch.", "success", item.transferPairId ? 2600 : 5000, item.transferPairId ? undefined : { label: "Hoàn tác", onPress: () => void runBlocking(() => restoreDeletedTransaction(item), "Đang hoàn tác").then(() => showToast("Đã khôi phục giao dịch.", "success")).catch((error) => showToast(error instanceof Error ? error.message : "Chưa thể hoàn tác.", "error")) })).catch((error) => showDialog({ title: "Chưa thể xóa", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "trash-outline" }))}
           >
-            <View style={[styles.row, styles.list, index > 0 && styles.border]}>
-              {selectionMode ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedIds.has(item.id) }} onPress={() => toggleSelected(item.id)} style={styles.selectBox}><Ionicons name={selectedIds.has(item.id) ? "checkmark-circle" : "ellipse-outline"} size={22} color={selectedIds.has(item.id) ? colors.tide : colors.inkMuted} /></Pressable> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Xem chi tiết ${item.title}`} onPress={() => selectionMode ? toggleSelected(item) : router.push({ pathname: "/transaction-details", params: { id: item.id } } as never)} style={[styles.row, styles.list, index > 0 && styles.border]}>
+              {selectionMode ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedRows.has(item.id) }} onPress={() => toggleSelected(item)} style={styles.selectBox}><Ionicons name={selectedRows.has(item.id) ? "checkmark-circle" : "ellipse-outline"} size={22} color={selectedRows.has(item.id) ? colors.tide : colors.inkMuted} /></Pressable> : null}
               <View style={styles.icon}>
                 <Ionicons
                   name={item.icon as keyof typeof Ionicons.glyphMap}
@@ -377,13 +430,14 @@ export default function TransactionsScreen() {
                   {item.category} · {item.account}
                 </Text>
                 <Text style={styles.dateMeta}>{item.date}</Text>
+                {item.labels.length ? <View style={styles.labels}>{item.labels.slice(0, 2).map((label) => <View key={label} style={[styles.labelChip, { backgroundColor: colors.tideSoft }]}><Text numberOfLines={1} style={[styles.labelText, { color: colors.tide }]}>#{label}</Text></View>)}{item.labels.length > 2 ? <Text style={styles.moreLabels}>+{item.labels.length - 2}</Text> : null}</View> : null}
               </View>
               <Text style={[styles.amount, item.amount > 0 && styles.income]}>
                 {item.amount > 0 ? "+" : "-"}
                 {formatMoney(item.amount)}
               </Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Nhân bản giao dịch" onPress={() => { if (item.kind === "transfer") { showToast("Không nhân bản trực tiếp giao dịch chuyển khoản.", "info"); return; } void runBlocking(() => duplicateTransaction(item.id), "Đang nhân bản giao dịch").then(() => showToast("Đã tạo bản sao giao dịch.", "success")).catch((error) => showToast(error instanceof Error ? error.message : "Chưa thể nhân bản.", "error")); }} hitSlop={8} style={styles.duplicate}><Ionicons name="copy-outline" size={16} color={colors.tide} /></Pressable>
-            </View>
+            </Pressable>
           </SwipeToDelete>
         )}
         ListFooterComponent={
@@ -461,6 +515,20 @@ export default function TransactionsScreen() {
           setDateOpen(false);
           setFilterOpen(true);
         }}
+      />
+      <BulkTransactionSheet
+        visible={bulkOpen}
+        count={selectedRows.size}
+        kinds={selectedKinds}
+        accounts={financeAccounts}
+        categories={financeCategories}
+        onClose={() => setBulkOpen(false)}
+        onChangeAccount={(accountId) => runBulkUpdate({ accountId }, "Đã đổi tài khoản cho")}
+        onChangeCategory={(categoryId) => runBulkUpdate({ categoryId }, "Đã đổi danh mục cho")}
+        onAddLabel={(label) => runBulkUpdate({ label }, "Đã thêm nhãn cho")}
+        onExport={exportSelected}
+        onDuplicate={confirmBulkDuplicate}
+        onDelete={confirmBulkDelete}
       />
     </SafeAreaView>
   );
@@ -554,12 +622,17 @@ const createStyles = (colors: AppColors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    bulkBar: { marginHorizontal: space.lg, alignSelf: "stretch", marginTop: space.sm, minHeight: 58, borderRadius: radius.card, paddingHorizontal: space.md, flexDirection: "row", flexWrap: "nowrap", alignItems: "center", gap: space.sm },
+    bulkBar: { marginHorizontal: space.lg, alignSelf: "stretch", marginTop: space.sm, borderRadius: radius.card, padding: space.md, gap: space.sm },
+    bulkTop: { width: "100%", flexDirection: "row", flexWrap: "nowrap", alignItems: "center", gap: space.sm },
     bulkCopy: { flex: 1, minWidth: 0 },
     bulkTitle: { fontFamily: "BeVietnamPro_600SemiBold", fontSize: 11 },
     bulkHint: { fontFamily: "BeVietnamPro_400Regular", fontSize: 9, marginTop: 2 },
     bulkAction: { flexShrink: 0, fontFamily: "BeVietnamPro_600SemiBold", fontSize: 10 },
-    bulkDelete: { width: 34, height: 34, flexShrink: 0, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+    bulkManage: { minHeight: 36, flexShrink: 0, borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+    bulkManageText: { fontFamily: "BeVietnamPro_600SemiBold", fontSize: 10, color: colors.white },
+    bulkChoices: { width: "100%", minHeight: 34, flexDirection: "row", flexWrap: "nowrap", alignItems: "center" },
+    bulkChoice: { flex: 1, minWidth: 0, minHeight: 34, alignItems: "center", justifyContent: "center" },
+    bulkDivider: { width: 1, height: 18 },
     content: { padding: space.lg },
     activeFilter: {
       width: "100%",
@@ -658,6 +731,10 @@ const createStyles = (colors: AppColors) =>
       color: colors.inkMuted,
       marginTop: 1,
     },
+    labels: { flexDirection: "row", flexWrap: "nowrap", alignItems: "center", gap: 4, marginTop: 5 },
+    labelChip: { maxWidth: 92, borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 2 },
+    labelText: { fontFamily: "BeVietnamPro_500Medium", fontSize: 8 },
+    moreLabels: { fontFamily: "BeVietnamPro_500Medium", fontSize: 8, color: colors.inkMuted },
     amount: {
       flexShrink: 0,
       maxWidth: "40%",

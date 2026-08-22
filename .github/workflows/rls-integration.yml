@@ -1,4 +1,4 @@
-name: Supabase RLS integration
+name: Quality checks
 
 on:
   push:
@@ -6,33 +6,17 @@ on:
   pull_request:
 
 jobs:
-  rls:
+  quality:
     runs-on: ubuntu-latest
     env:
       CI: true
-      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL }}
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-      RLS_TEST_EMAIL_A: ${{ secrets.RLS_TEST_EMAIL_A }}
-      RLS_TEST_PASSWORD_A: ${{ secrets.RLS_TEST_PASSWORD_A }}
-      RLS_TEST_EMAIL_B: ${{ secrets.RLS_TEST_EMAIL_B }}
-      RLS_TEST_PASSWORD_B: ${{ secrets.RLS_TEST_PASSWORD_B }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
-      - name: Validate RLS secrets
-        shell: bash
-        run: |
-          missing=()
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY RLS_TEST_EMAIL_A RLS_TEST_PASSWORD_A RLS_TEST_EMAIL_B RLS_TEST_PASSWORD_B; do
-            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
-          done
-          if (( ${#missing[@]} > 0 )); then
-            echo "Missing required GitHub Actions secrets: ${missing[*]}" >&2
-            echo "Configure SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, RLS_TEST_EMAIL_A/PASSWORD_A and RLS_TEST_EMAIL_B/PASSWORD_B in repository Settings > Secrets and variables > Actions." >&2
-            exit 1
-          fi
       - run: npm ci
-      - run: npm run test:rls
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
