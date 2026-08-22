@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   KeyboardAvoidingView,
@@ -18,13 +18,24 @@ import { useBlocking } from "@/data/blocking-context";
 import { useToast } from "@/data/toast-context";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { OtpCodeInput } from "@/components/otp-code-input";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 type Mode = "login" | "register";
+type AuthField = "name" | "email" | "password" | "confirm";
 
 export default function AuthScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { signIn, signInWithGoogle, signUp, resetPassword, verifyEmailOtp, resendSignupOtp } =
+  const {
+    signIn,
+    signInWithGoogle,
+    signUp,
+    resetPassword,
+    verifyEmailOtp,
+    verifyPasswordResetOtp,
+    resendSignupOtp,
+  } =
     useAuth();
   const { runBlocking } = useBlocking();
   const { showToast } = useToast();
@@ -39,8 +50,18 @@ export default function AuthScreen() {
     null,
   );
   const [otp, setOtp] = useState("");
+  const [verificationOtpError, setVerificationOtpError] = useState<string | null>(null);
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetOtpError, setResetOtpError] = useState<string | null>(null);
   const [rememberLogin, setRememberLogin] = useState(true);
   const [forgotSent, setForgotSent] = useState(false);
+  const mainScrollRef = useRef<ScrollView>(null);
+  const verifyScrollRef = useRef<ScrollView>(null);
+  const fieldOffsets = useRef<Partial<Record<AuthField, number>>>({});
+  const nameRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
 
   useEffect(() => {
     void AsyncStorage.getItem("muc.auth.remember")
@@ -61,7 +82,7 @@ export default function AuthScreen() {
   const canSubmit =
     validEmail && validPassword && (mode === "login" || validRegistration);
   const updateField = (
-    key: "name" | "email" | "password" | "confirm",
+    key: AuthField,
     value: string,
   ) => {
     if (key === "name") setName(value);
@@ -96,6 +117,56 @@ export default function AuthScreen() {
     });
   };
 
+  const focusField = (field: AuthField) => {
+    const ref =
+      field === "name"
+        ? nameRef
+        : field === "email"
+          ? emailRef
+          : field === "password"
+            ? passwordRef
+            : confirmRef;
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      const offset = fieldOffsets.current[field] ?? 0;
+      mainScrollRef.current?.scrollTo({
+        y: Math.max(0, offset - 118),
+        animated: true,
+      });
+    });
+  };
+
+  const scrollToAuthField = (field: AuthField) => {
+    requestAnimationFrame(() => {
+      const offset = fieldOffsets.current[field] ?? 0;
+      mainScrollRef.current?.scrollTo({
+        y: Math.max(0, offset - 118),
+        animated: true,
+      });
+    });
+  };
+
+  const firstInvalidField = (nextErrors: Record<string, string>) => {
+    const fields: AuthField[] =
+      mode === "register"
+        ? ["name", "email", "password", "confirm"]
+        : ["email", "password"];
+    return fields.find((field) => Boolean(nextErrors[field])) ?? null;
+  };
+
+  const handleFieldSubmit = (field: AuthField) => {
+    const fields: AuthField[] =
+      mode === "register"
+        ? ["name", "email", "password", "confirm"]
+        : ["email", "password"];
+    const next = fields[fields.indexOf(field) + 1];
+    if (next) {
+      focusField(next);
+      return;
+    }
+    void submit();
+  };
+
   const submit = async () => {
     const nextErrors: Record<string, string> = {};
     if (!/^\S+@\S+\.\S+$/.test(email.trim()))
@@ -107,7 +178,11 @@ export default function AuthScreen() {
     if (mode === "register" && password !== confirm)
       nextErrors.confirm = "Hai mật khẩu chưa trùng nhau";
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
+    if (Object.keys(nextErrors).length) {
+      const firstInvalid = firstInvalidField(nextErrors);
+      if (firstInvalid) focusField(firstInvalid);
+      return;
+    }
     try {
       if (mode === "login") {
         await AsyncStorage.setItem(
@@ -124,11 +199,11 @@ export default function AuthScreen() {
         if (result.needsVerification) {
           setVerificationEmail(result.email);
           setOtp("");
+          setVerificationOtpError(null);
         } else router.replace("/(tabs)");
       }
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Vui lòng thử lại sau.";
+      const message = toVietnameseErrorMessage(error, "Vui lòng thử lại sau.");
       showToast(
         mode === "login"
           ? `Đăng nhập thất bại: ${message}`
@@ -150,29 +225,30 @@ export default function AuthScreen() {
       );
       if (result === "success") router.replace("/(tabs)");
     } catch (error) {
-      const raw = error instanceof Error ? error.message : "Vui lòng thử lại sau.";
+      const raw = error instanceof Error ? error.message : "";
       const message = /provider.*not enabled|unsupported provider/i.test(raw)
         ? "Google chưa được bật trong Supabase Auth. Hãy cấu hình Client ID và Client Secret trước."
-        : raw;
+        : toVietnameseErrorMessage(error, "Vui lòng thử lại sau.");
       showToast(`Chưa thể đăng nhập Google: ${message}`, "error");
     }
   };
 
-  const verify = async () => {
-    if (!verificationEmail || !/^\d{6}$/.test(otp)) {
-      showToast("Nhập đủ mã xác thực gồm 6 chữ số trong email.", "error");
+  const verify = async (code = otp) => {
+    if (!verificationEmail || !/^\d{6}$/.test(code)) {
+      setVerificationOtpError("Nhập đủ 6 chữ số trong email.");
       return;
     }
     try {
       await runBlocking(
-        () => verifyEmailOtp(verificationEmail, otp),
+        () => verifyEmailOtp(verificationEmail, code),
         "Đang xác thực email",
       );
       showToast("Email đã được xác thực.", "success");
       router.replace("/(tabs)");
     } catch (error) {
+      setVerificationOtpError("Mã không đúng hoặc đã hết hạn. Hãy gửi mã mới.");
       showToast(
-        error instanceof Error ? error.message : "Mã xác thực không hợp lệ.",
+        toVietnameseErrorMessage(error, "Mã xác thực không hợp lệ."),
         "error",
       );
     }
@@ -184,10 +260,12 @@ export default function AuthScreen() {
         () => resendSignupOtp(verificationEmail),
         "Đang gửi lại mã",
       );
+      setOtp("");
+      setVerificationOtpError(null);
       showToast("Đã gửi mã mới, hãy kiểm tra hộp thư.", "success");
     } catch (error) {
       showToast(
-        error instanceof Error ? error.message : "Chưa thể gửi lại mã.",
+        toVietnameseErrorMessage(error, "Chưa thể gửi lại mã."),
         "error",
       );
     }
@@ -200,11 +278,35 @@ export default function AuthScreen() {
     }
     try {
       await runBlocking(() => resetPassword(email), "Đang gửi hướng dẫn");
+      setResetOtp("");
+      setResetOtpError(null);
       setForgotSent(true);
-      showToast("Đã gửi hướng dẫn đặt lại mật khẩu.", "success");
+      showToast("Đã gửi mã 6 số đặt lại mật khẩu.", "success");
     } catch (error) {
       showToast(
-        error instanceof Error ? error.message : "Chưa thể gửi hướng dẫn.",
+        toVietnameseErrorMessage(error, "Chưa thể gửi hướng dẫn."),
+        "error",
+      );
+    }
+  };
+
+  const verifyReset = async (code = resetOtp) => {
+    const resetEmail = email.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setResetOtpError("Nhập đủ 6 chữ số trong email.");
+      return;
+    }
+    try {
+      await runBlocking(
+        () => verifyPasswordResetOtp(resetEmail, code),
+        "Đang xác thực mã",
+      );
+      setResetOtpError(null);
+      router.replace("/reset-password");
+    } catch (error) {
+      setResetOtpError("Mã không đúng hoặc đã hết hạn. Hãy gửi mã mới.");
+      showToast(
+        toVietnameseErrorMessage(error, "Mã xác thực không hợp lệ."),
         "error",
       );
     }
@@ -216,8 +318,23 @@ export default function AuthScreen() {
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
         >
-          <View style={styles.forgotState}>
+          <ScrollView
+            contentContainerStyle={styles.verifyContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets
+            showsVerticalScrollIndicator={false}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại đăng nhập"
+              onPress={() => setForgotSent(false)}
+              style={styles.backButton}
+            >
+              <Ionicons name="arrow-back" size={22} color={colors.ink} />
+            </Pressable>
             <View
               style={[styles.brandMark, { backgroundColor: colors.tideSoft }]}
             >
@@ -229,25 +346,60 @@ export default function AuthScreen() {
             </View>
             <Text style={styles.title}>Kiểm tra email</Text>
             <Text style={styles.subtitle}>
-              Chúng tôi đã gửi liên kết đặt lại mật khẩu đến {email.trim()}.
+              Mã 6 số đã được gửi đến {email.trim()}.
             </Text>
-            <Text style={styles.forgotHint}>
-              Mở liên kết trong email để chuyển thẳng đến màn hình đặt mật khẩu
-              mới.
-            </Text>
+            <OtpCodeInput
+              value={resetOtp}
+              onChangeText={(value) => {
+                setResetOtp(value);
+                if (resetOtpError) setResetOtpError(null);
+              }}
+              onComplete={(code) => void verifyReset(code)}
+              error={resetOtpError}
+              autoFocus
+            />
+            <Pressable
+              disabled={!/^\d{6}$/.test(resetOtp)}
+              onPress={() => void verifyReset()}
+              style={({ pressed }) => [
+                styles.primary,
+                {
+                  marginTop: space.lg,
+                  backgroundColor: /^\d{6}$/.test(resetOtp)
+                    ? colors.tide
+                    : colors.mist,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.primaryText,
+                  {
+                    color: /^\d{6}$/.test(resetOtp)
+                      ? colors.white
+                      : colors.inkMuted,
+                  },
+                ]}
+              >
+                Xác thực mã
+              </Text>
+              <Ionicons
+                name="arrow-forward"
+                size={19}
+                color={/^\d{6}$/.test(resetOtp) ? colors.white : colors.inkMuted}
+              />
+            </Pressable>
+            <Pressable onPress={() => void forgot()} style={styles.forgot}>
+              <Text style={styles.link}>Gửi lại mã</Text>
+            </Pressable>
             <Pressable
               onPress={() => setForgotSent(false)}
               style={styles.secondary}
             >
               <Text style={styles.secondaryText}>Đổi email</Text>
             </Pressable>
-            <Pressable
-              onPress={() => router.replace("/auth")}
-              style={[styles.primary, { marginTop: space.sm }]}
-            >
-              <Text style={styles.primaryText}>Quay lại đăng nhập</Text>
-            </Pressable>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     );
@@ -258,12 +410,24 @@ export default function AuthScreen() {
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
         >
           <ScrollView
+            ref={verifyScrollRef}
             contentContainerStyle={styles.verifyContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets
+            showsVerticalScrollIndicator={false}
           >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại biểu mẫu đăng ký"
+              onPress={() => setVerificationEmail(null)}
+              style={styles.backButton}
+            >
+              <Ionicons name="arrow-back" size={22} color={colors.ink} />
+            </Pressable>
             <View style={styles.brandMark}>
               <Ionicons
                 name="mail-open-outline"
@@ -276,26 +440,15 @@ export default function AuthScreen() {
             <Text style={styles.subtitle}>
               Mã xác thực đã được gửi đến {verificationEmail}.
             </Text>
-            <TextInput
-              autoFocus
+            <OtpCodeInput
               value={otp}
-              onChangeText={(value) =>
-                setOtp(value.replace(/\D/g, "").slice(0, 6))
-              }
-              keyboardType="number-pad"
-              maxLength={6}
-              textContentType="oneTimeCode"
-              contextMenuHidden
-              placeholder="000000"
-              placeholderTextColor={colors.inkMuted}
-              style={[
-                styles.otpInput,
-                {
-                  color: colors.ink,
-                  borderColor: colors.tide,
-                  backgroundColor: colors.surface,
-                },
-              ]}
+              onChangeText={(value) => {
+                setOtp(value);
+                if (verificationOtpError) setVerificationOtpError(null);
+              }}
+              onComplete={(code) => void verify(code)}
+              error={verificationOtpError}
+              autoFocus
             />
             <Pressable
               disabled={!/^\d{6}$/.test(otp)}
@@ -345,13 +498,15 @@ export default function AuthScreen() {
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 18}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
       >
         <ScrollView
+          ref={mainScrollRef}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
         >
           <View style={styles.brandMark}>
             <Ionicons name="wallet" size={27} color={colors.white} />
@@ -409,10 +564,18 @@ export default function AuthScreen() {
                 label="Biệt danh"
                 value={name}
                 onChangeText={(value: string) => updateField("name", value)}
+                inputRef={nameRef}
+                onFocus={() => scrollToAuthField("name")}
+                onLayout={(event: { nativeEvent: { layout: { y: number } } }) => {
+                  fieldOffsets.current.name = event.nativeEvent.layout.y;
+                }}
                 colors={colors}
                 error={errors.name}
                 placeholder="Tên mọi người sẽ nhìn thấy"
                 textContentType="name"
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => handleFieldSubmit("name")}
               />
             ) : null}
             <Field
@@ -420,6 +583,11 @@ export default function AuthScreen() {
               label="Email"
               value={email}
               onChangeText={(value: string) => updateField("email", value)}
+              inputRef={emailRef}
+              onFocus={() => scrollToAuthField("email")}
+              onLayout={(event: { nativeEvent: { layout: { y: number } } }) => {
+                fieldOffsets.current.email = event.nativeEvent.layout.y;
+              }}
               colors={colors}
               error={errors.email}
               placeholder="ban@email.com"
@@ -427,19 +595,33 @@ export default function AuthScreen() {
               autoCapitalize="none"
               autoComplete="email"
               textContentType="emailAddress"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => handleFieldSubmit("email")}
             />
             <Field
               icon="lock-closed-outline"
               label="Mật khẩu"
               value={password}
               onChangeText={(value: string) => updateField("password", value)}
+              inputRef={passwordRef}
+              onFocus={() => scrollToAuthField("password")}
+              onLayout={(event: { nativeEvent: { layout: { y: number } } }) => {
+                fieldOffsets.current.password = event.nativeEvent.layout.y;
+              }}
               colors={colors}
               error={errors.password}
               placeholder="Tối thiểu 6 ký tự"
               secureTextEntry={!passwordVisible}
               contextMenuHidden
+              blockPaste
+              helper="Không thể dán mật khẩu. Hãy nhập thủ công để bảo vệ tài khoản."
+              onPasteBlocked={() => showToast("Vì bảo mật, bạn cần nhập mật khẩu thủ công.", "info")}
               autoComplete="off"
               textContentType="none"
+              returnKeyType={mode === "register" ? "next" : "done"}
+              blurOnSubmit={mode === "register" ? false : undefined}
+              onSubmitEditing={() => handleFieldSubmit("password")}
               right={
                 <Pressable
                   accessibilityRole="button"
@@ -462,15 +644,23 @@ export default function AuthScreen() {
                 label="Nhập lại mật khẩu"
                 value={confirm}
                 onChangeText={(value: string) => updateField("confirm", value)}
+                inputRef={confirmRef}
+                onFocus={() => scrollToAuthField("confirm")}
+                onLayout={(event: { nativeEvent: { layout: { y: number } } }) => {
+                  fieldOffsets.current.confirm = event.nativeEvent.layout.y;
+                }}
                 colors={colors}
                 error={errors.confirm}
                 placeholder="Nhập lại mật khẩu"
                 secureTextEntry={!passwordVisible}
                 contextMenuHidden
+                blockPaste
+                helper="Không thể dán mật khẩu. Hãy nhập thủ công để bảo vệ tài khoản."
+                onPasteBlocked={() => showToast("Vì bảo mật, bạn cần nhập mật khẩu thủ công.", "info")}
                 autoComplete="off"
                 textContentType="none"
                 returnKeyType="done"
-                onSubmitEditing={() => void submit()}
+                onSubmitEditing={() => handleFieldSubmit("confirm")}
               />
             ) : null}
           </View>
@@ -531,9 +721,9 @@ export default function AuthScreen() {
   );
 }
 
-function Field({ icon, label, right, colors, error, ...props }: any) {
+function Field({ icon, label, right, colors, error, helper, blockPaste, onPasteBlocked, inputRef, onLayout, value, onChangeText, ...props }: any) {
   return (
-    <View>
+    <View onLayout={onLayout}>
       <View
         style={[
           fieldStyles.wrap,
@@ -559,6 +749,15 @@ function Field({ icon, label, right, colors, error, ...props }: any) {
           </Text>
           <TextInput
             {...props}
+            ref={inputRef}
+            value={value}
+            onChangeText={(nextValue: string) => {
+              if (blockPaste && nextValue.length > String(value ?? "").length + 1) {
+                onPasteBlocked?.();
+                return;
+              }
+              onChangeText?.(nextValue);
+            }}
             placeholderTextColor={colors.inkMuted}
             style={[fieldStyles.input, { color: colors.ink }]}
           />
@@ -570,6 +769,7 @@ function Field({ icon, label, right, colors, error, ...props }: any) {
           {error}
         </Text>
       ) : null}
+      {helper ? <Text style={[fieldStyles.helper, { color: colors.inkMuted }]}>{helper}</Text> : null}
     </View>
   );
 }
@@ -601,6 +801,13 @@ const fieldStyles = StyleSheet.create({
     marginTop: 4,
     marginLeft: 4,
   },
+  helper: {
+    fontFamily: "BeVietnamPro_400Regular",
+    fontSize: 9,
+    lineHeight: 14,
+    marginTop: 4,
+    marginLeft: 4,
+  },
 });
 const createStyles = (colors: AppColors) =>
   StyleSheet.create({
@@ -611,14 +818,22 @@ const createStyles = (colors: AppColors) =>
       flexGrow: 1,
       padding: space.xl,
       paddingTop: 44,
-      paddingBottom: 40,
+      paddingBottom: 180,
     },
     verifyContent: {
       width: "100%",
       flexGrow: 1,
       padding: space.xl,
       paddingTop: 80,
-      paddingBottom: 40,
+      paddingBottom: 180,
+    },
+    backButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: space.md,
     },
     brandMark: {
       width: 56,

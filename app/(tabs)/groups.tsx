@@ -41,6 +41,8 @@ import { captureRef } from "react-native-view-shot";
 import { exportGroupReportPdf, shareCapturedImage } from "@/lib/export-utils";
 import { FinanceListSkeleton } from "@/components/skeleton";
 import { useDialog } from "@/data/dialog-context";
+import * as Crypto from "expo-crypto";
+import * as SecureStore from "expo-secure-store";
 
 type Group = {
   id: string;
@@ -58,6 +60,7 @@ type Member = {
 };
 type Invite = {
   id: string;
+  token_hash: string;
   expires_at: string;
   max_uses: number;
   used_count: number;
@@ -70,6 +73,40 @@ type AuditLog = {
   created_at: string;
 };
 type GroupRole = "owner" | "admin" | "member" | "viewer";
+
+const INVITE_TOKEN_STORAGE_PREFIX = "muc.group-invite-token.v1";
+
+const inviteTokenStorageKey = (tokenHash: string) =>
+  `${INVITE_TOKEN_STORAGE_PREFIX}.${tokenHash}`;
+
+const hashInviteToken = (token: string) =>
+  Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, token);
+
+const saveInviteToken = async (tokenHash: string, token: string) => {
+  try {
+    await SecureStore.setItemAsync(inviteTokenStorageKey(tokenHash), token);
+  } catch {
+    // SecureStore may be unavailable in a restricted Expo Go environment.
+  }
+};
+
+const deleteInviteToken = async (tokenHash: string) => {
+  try {
+    await SecureStore.deleteItemAsync(inviteTokenStorageKey(tokenHash));
+  } catch {
+    // A missing local token should not block revoking the server invitation.
+  }
+};
+
+const inviteStatus = (invite: Invite) => {
+  if (invite.revoked_at) return "Đã thu hồi";
+  if (Date.parse(invite.expires_at) <= Date.now()) return "Đã hết hạn";
+  if (invite.used_count >= invite.max_uses) return "Đã hết lượt";
+  return "Đang hoạt động";
+};
+
+const isInviteActive = (invite: Invite) =>
+  inviteStatus(invite) === "Đang hoạt động";
 
 export default function GroupsScreen() {
   const { colors } = useTheme();
@@ -91,6 +128,7 @@ export default function GroupsScreen() {
   const [contactOpen, setContactOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [inviteTokens, setInviteTokens] = useState<Record<string, string>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [auditCursor, setAuditCursor] = useState<{
     createdAt: string;
@@ -299,15 +337,42 @@ export default function GroupsScreen() {
       setRefreshing(false);
     }
   };
-  const loadInvites = async () => {
+  const loadInvites = async (newToken?: string) => {
     if (!selectedId) return;
     const { data, error } = await supabase
       .from("invitation_tokens")
-      .select("id,expires_at,max_uses,used_count,revoked_at")
+      .select("id,token_hash,expires_at,max_uses,used_count,revoked_at")
       .eq("group_id", selectedId)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    setInvites((data ?? []) as Invite[]);
+    const rows = (data ?? []) as Invite[];
+    if (newToken) {
+      const tokenHash = await hashInviteToken(newToken);
+      const createdInvite = rows.find((item) => item.token_hash === tokenHash);
+      if (createdInvite) {
+        await saveInviteToken(createdInvite.token_hash, newToken);
+      }
+    }
+    const tokenEntries = await Promise.all(
+      rows.map(async (item) => {
+        try {
+          const token = await SecureStore.getItemAsync(
+            inviteTokenStorageKey(item.token_hash),
+          );
+          return token ? ([item.id, token] as const) : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    setInvites(rows);
+    setInviteTokens(
+      Object.fromEntries(
+        tokenEntries.filter(
+          (entry): entry is readonly [string, string] => entry !== null,
+        ),
+      ),
+    );
   };
   const inviteMember = async (days = 7, uses = 10) => {
     if (!selectedId) {
@@ -333,10 +398,10 @@ export default function GroupsScreen() {
         }
         const token = String(data);
         setQrToken(token);
+        await loadInvites(token);
         await Share.share({
           message: `Tham gia nhóm ${selected?.name ?? "Mực"}: muc://invite?token=${encodeURIComponent(token)}`,
         });
-        await loadInvites();
       }, "Đang tạo lời mời");
       showToast(
         "Đã tạo liên kết. Bạn cũng có thể quét QR ngay trên màn hình.",
@@ -370,11 +435,11 @@ export default function GroupsScreen() {
           contact.phoneNumbers?.[0]?.number ??
           contact.emails?.[0]?.email ??
           "liên hệ của bạn";
+        await loadInvites(String(data));
         await Share.share({
           title: `Mời ${contact.name}`,
           message: `Mời ${contact.name} (${destination}) tham gia nhóm ${selected?.name ?? "Mực"}: muc://invite?token=${data}`,
         });
-        await loadInvites();
       }, "Đang tạo lời mời");
       showToast(`Đã tạo lời mời cho ${contact.name}.`, "success");
     } catch (error) {
@@ -385,6 +450,30 @@ export default function GroupsScreen() {
         tone: "danger",
         icon: "link-outline",
       });
+    }
+  };
+  const shareInvite = async (invite: Invite) => {
+    const token = inviteTokens[invite.id];
+    if (!token) {
+      showDialog({
+        title: "Không còn token trên thiết bị",
+        message:
+          "Liên kết này được tạo trên thiết bị khác hoặc trước khi bật tính năng lưu an toàn. Hãy tạo một liên kết mới để chia sẻ.",
+        tone: "info",
+        icon: "lock-closed-outline",
+      });
+      return;
+    }
+    try {
+      await Share.share({
+        title: "Chia sẻ liên kết nhóm",
+        message: `Tham gia nhóm ${selected?.name ?? "Mực"}: muc://invite?token=${encodeURIComponent(token)}`,
+      });
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Chưa thể chia sẻ liên kết.",
+        "error",
+      );
     }
   };
   const saveGroupExpense = async (payload: GroupExpensePayload) => {
@@ -863,15 +952,21 @@ export default function GroupsScreen() {
         visible={inviteOpen}
         colors={colors}
         invites={invites}
+        inviteTokens={inviteTokens}
         onClose={() => setInviteOpen(false)}
         onRefresh={() => void loadInvites()}
         onCreate={(days, uses) => void inviteMember(days, uses)}
+        onShare={(invite) => void shareInvite(invite)}
         onRevoke={async (id) => {
           await runBlocking(async () => {
             const { error } = await supabase.rpc("revoke_group_invite", {
               p_invite_id: id,
             });
             if (error) throw error;
+            const revokedInvite = invites.find((item) => item.id === id);
+            if (revokedInvite) {
+              await deleteInviteToken(revokedInvite.token_hash);
+            }
             await loadInvites();
           }, "Đang thu hồi lời mời");
           showToast("Đã thu hồi liên kết mời.", "success");
@@ -1122,17 +1217,21 @@ function InviteManagementSheet({
   visible,
   colors,
   invites,
+  inviteTokens,
   onClose,
   onRefresh,
   onCreate,
+  onShare,
   onRevoke,
 }: {
   visible: boolean;
   colors: AppColors;
   invites: Invite[];
+  inviteTokens: Record<string, string>;
   onClose: () => void;
   onRefresh: () => void;
   onCreate: (days: number, uses: number) => void;
+  onShare: (invite: Invite) => void;
   onRevoke: (id: string) => Promise<void>;
 }) {
   const [days, setDays] = useState("7");
@@ -1291,22 +1390,54 @@ function InviteManagementSheet({
                           { color: colors.inkMuted },
                         ]}
                       >
-                        {invite.revoked_at
-                          ? "Đã thu hồi"
-                          : new Date(invite.expires_at) < new Date()
-                            ? "Đã hết hạn"
-                            : "Đang hoạt động"}
+                        {inviteStatus(invite)}
                       </Text>
                     </View>
-                    {!invite.revoked_at ? (
-                      <Pressable onPress={() => void onRevoke(invite.id)}>
-                        <Ionicons
-                          name="trash-outline"
-                          size={18}
-                          color={colors.coral}
-                        />
-                      </Pressable>
-                    ) : null}
+                    <View style={inviteStyles.inviteActions}>
+                      {isInviteActive(invite) ? (
+                        (() => {
+                          const hasLocalToken = Boolean(inviteTokens[invite.id]);
+                          return (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                hasLocalToken
+                                  ? "Chia sẻ lại liên kết nhóm"
+                                  : "Liên kết chưa được lưu trên thiết bị"
+                              }
+                              onPress={() => onShare(invite)}
+                              style={inviteStyles.actionButton}
+                            >
+                              <Ionicons
+                                name={
+                                  hasLocalToken
+                                    ? "share-social-outline"
+                                    : "link-outline"
+                                }
+                                size={18}
+                                color={
+                                  hasLocalToken ? colors.tide : colors.inkMuted
+                                }
+                              />
+                            </Pressable>
+                          );
+                        })()
+                      ) : null}
+                      {!invite.revoked_at ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Thu hồi liên kết nhóm"
+                          onPress={() => void onRevoke(invite.id)}
+                          style={inviteStyles.actionButton}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={18}
+                            color={colors.coral}
+                          />
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
                 ))
               ) : (
@@ -1638,6 +1769,19 @@ const inviteStyles = StyleSheet.create({
     marginBottom: space.xs,
   },
   inviteCopy: { flex: 1, minWidth: 0, marginRight: space.sm },
+  inviteActions: {
+    flexShrink: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+  },
+  actionButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   inviteDate: { fontFamily: "BeVietnamPro_500Medium", fontSize: 10 },
   inviteMeta: {
     fontFamily: "BeVietnamPro_400Regular",

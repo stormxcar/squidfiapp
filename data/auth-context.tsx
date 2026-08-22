@@ -33,6 +33,7 @@ type AuthContextValue = {
   signInWithGoogle: () => Promise<"success" | "cancelled">;
   signUp: (displayName: string, email: string, password: string) => Promise<{ needsVerification: boolean; email: string }>;
   verifyEmailOtp: (email: string, token: string) => Promise<void>;
+  verifyPasswordResetOtp: (email: string, token: string) => Promise<void>;
   resendSignupOtp: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -94,13 +95,32 @@ function mapProfile(row: any): UserProfile {
   };
 }
 
+function getGoogleAvatarUrl(user: Session["user"] | null | undefined): string | null {
+  if (!user) return null;
+  const provider = user.app_metadata?.provider;
+  const hasGoogleIdentity = user.identities?.some((identity) => identity.provider === "google") ?? false;
+  if (provider !== "google" && !hasGoogleIdentity) return null;
+
+  const metadata = user.user_metadata ?? {};
+  const candidate = metadata.avatar_url ?? metadata.picture ?? metadata.avatar;
+  return typeof candidate === "string" && /^https?:\/\//i.test(candidate)
+    ? candidate
+    : null;
+}
+
+function assertSixDigitOtp(token: string) {
+  if (!/^\d{6}$/.test(token.trim())) {
+    throw new Error("Mã xác thực phải gồm đúng 6 chữ số");
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const allowCurrentSessionRef = useRef(false);
 
-  const loadProfile = useCallback(async (userId: string) => {
+  const loadProfile = useCallback(async (userId: string, user?: Session["user"] | null) => {
     if (!userId) {
       setProfile(null);
       return;
@@ -111,6 +131,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq("id", userId)
       .single();
     if (error) throw error;
+
+    // Google exposes the profile image in user_metadata, while our app renders
+    // the normalized profiles.avatar_url column. Sync only when the user has
+    // not already chosen a Cloudinary avatar, so a custom avatar is preserved.
+    const googleAvatarUrl = getGoogleAvatarUrl(user);
+    if (!data.avatar_url && googleAvatarUrl) {
+      const { error: avatarError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: googleAvatarUrl })
+        .eq("id", userId);
+      // Keep the image visible in the current session even if a transient
+      // network/RLS error prevents the database write. The next profile load
+      // will retry the sync because the stored value is still empty.
+      data.avatar_url = googleAvatarUrl;
+      if (avatarError) console.warn("Không thể đồng bộ avatar Google vào hồ sơ");
+    }
+
     setProfile(mapProfile(data));
   }, []);
 
@@ -140,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       setSession(nextSession);
       if (!nextSession) setProfile(null);
-      else void loadProfile(nextSession.user.id).catch(() => setProfile(null));
+      else void loadProfile(nextSession.user.id, nextSession.user).catch(() => setProfile(null));
       setLoading(false);
     };
     supabase.auth.getSession().then(({ data, error }) => {
@@ -184,7 +221,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!data.url) throw new Error("Chưa nhận được liên kết đăng nhập Google");
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
       if (result.type !== "success") return "cancelled";
-      await createSessionFromAuthUrl(result.url);
+      const nextSession = await createSessionFromAuthUrl(result.url);
+      if (!nextSession) throw new Error("Google chưa trả về phiên đăng nhập hợp lệ");
+      await loadProfile(nextSession.user.id, nextSession.user);
       return "success";
     },
     signUp: async (displayName, email, password) => {
@@ -198,7 +237,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { needsVerification: !data.session, email: email.trim() };
     },
     verifyEmailOtp: async (email, token) => {
-      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: "signup" });
+      assertSixDigitOtp(token);
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: "email" });
+      if (error) throw error;
+    },
+    verifyPasswordResetOtp: async (email, token) => {
+      assertSixDigitOtp(token);
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: token.trim(),
+        type: "recovery",
+      });
       if (error) throw error;
     },
     resendSignupOtp: async (email) => {
@@ -252,17 +301,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (cleanName.length < 2) throw new Error("Tên cần có ít nhất 2 ký tự");
       const { error } = await supabase.from("profiles").update({ display_name: cleanName }).eq("id", session.user.id);
       if (error) throw error;
-      await loadProfile(session.user.id);
+      await loadProfile(session.user.id, session.user);
     },
     updateAvatar: async (avatarUrl) => {
       if (!session?.user.id) throw new Error("Bạn chưa đăng nhập");
       const { error } = await supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", session.user.id);
       if (error) throw error;
-      await loadProfile(session.user.id);
+      await loadProfile(session.user.id, session.user);
     },
     refreshProfile: async () => {
       if (!session?.user.id) return;
-      await loadProfile(session.user.id);
+      await loadProfile(session.user.id, session.user);
     },
   }), [loadProfile, loading, profile, session]);
 

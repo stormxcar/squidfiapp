@@ -10,6 +10,7 @@ import { useDialog } from "@/data/dialog-context";
 import { useToast } from "@/data/toast-context";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 export default function AccountSecurityScreen() {
   const { colors } = useTheme();
@@ -33,7 +34,7 @@ export default function AccountSecurityScreen() {
       await runBlocking(() => requestEmailChange(email), "Đang gửi xác nhận đổi email");
       showDialog({ title: "Đã gửi yêu cầu đổi email", message: "Với Secure Email Change, Supabase yêu cầu xác nhận ở cả email hiện tại và email mới trước khi áp dụng.", tone: "success", icon: "mail-unread-outline" });
       setEmail("");
-    } catch (error) { setEmailError(error instanceof Error ? error.message : "Chưa thể đổi email."); }
+    } catch (error) { setEmailError(toVietnameseErrorMessage(error, "Chưa thể đổi email.")); }
   };
 
   const revokeOthers = () => showDialog({ title: "Đăng xuất các thiết bị khác?", message: "Phiên hiện tại vẫn hoạt động. Refresh token trên các thiết bị khác sẽ bị thu hồi.", tone: "warning", icon: "phone-portrait-outline", actions: [{ label: "Hủy", variant: "secondary" }, { label: "Thu hồi", variant: "primary", onPress: () => runBlocking(signOutOtherDevices, "Đang thu hồi phiên khác").then(() => showToast("Đã đăng xuất các thiết bị khác.", "success")).catch((error) => showToast(error instanceof Error ? error.message : "Chưa thể thu hồi.", "error")) }] });

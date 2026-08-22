@@ -9,6 +9,7 @@ import { exportSharedReportPdf } from "@/lib/export-utils";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 type SharedReport = {
   id: string;
@@ -48,7 +49,7 @@ export default function SharedReportScreen() {
         "view_shared_report",
         { p_token: token },
       );
-      if (queryError) setError(queryError.message);
+      if (queryError) setError(toVietnameseErrorMessage(queryError, "Chưa thể tải báo cáo được chia sẻ."));
       else setData(result as SharedReport);
       setLoading(false);
     })();

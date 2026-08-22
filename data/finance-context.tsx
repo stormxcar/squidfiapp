@@ -13,6 +13,7 @@ import {
 import { parseVndToMinor } from "@/domain/money";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/data/auth-context";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 import { clearBalanceWidget, updateBalanceWidget } from "@/lib/balance-widget";
 import {
   getLocalMonthRange,
@@ -420,7 +421,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       { p_owner_id: userId },
     );
     if (renewalError) {
-      setError(renewalError.message);
+      setError(toVietnameseErrorMessage(renewalError, "Chưa thể xử lý giao dịch định kỳ."));
       setLoading(false);
       throw renewalError;
     }
@@ -521,7 +522,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       summaryResult.error;
     if (firstError) {
       if (controller.signal.aborted) return;
-      setError(firstError.message);
+      setError(toVietnameseErrorMessage(firstError, "Chưa thể tải dữ liệu tài chính."));
       setLoading(false);
       throw firstError;
     }
@@ -646,7 +647,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ));
     if (queryError) {
       setLoadingMore(false);
-      setError(queryError.message);
+      setError(toVietnameseErrorMessage(queryError, "Chưa thể tải thêm giao dịch."));
       throw queryError;
     }
     const mapped = (data ?? []).map(mapTransactionRow);
@@ -736,7 +737,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           break;
         }
         setError(
-          `Chưa thể đồng bộ một giao dịch: ${syncError.message}. Dữ liệu vẫn nằm trong hàng đợi.`,
+          `Chưa thể đồng bộ một giao dịch: ${toVietnameseErrorMessage(syncError, "máy chủ chưa phản hồi")}. Dữ liệu vẫn nằm trong hàng đợi.`,
         );
       }
 

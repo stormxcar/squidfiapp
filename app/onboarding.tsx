@@ -18,21 +18,24 @@ import { useTheme } from "@/theme/theme-context";
 const slides = [
   {
     icon: "wallet-outline",
-    title: "Biết tiền đi đâu",
-    body: "Ghi khoản thu chi trong vài chạm và luôn thấy bức tranh tài chính mới nhất.",
-    animation: require("../assets/animations/onboarding-wallet.json"),
+    title: "Rõ tiền từ ngày đầu",
+    body: "Ghi lại thu chi trong vài chạm, biết dòng tiền đang đi đâu và bắt đầu một thói quen nhẹ nhàng.",
+    insight: "Bắt đầu bằng một khoản chi nhỏ mỗi ngày.",
+    animation: require("../assets/animations/onboarding-finance.json"),
   },
   {
-    icon: "pie-chart-outline",
-    title: "Giữ nhịp ngân sách",
-    body: "Theo dõi từng danh mục để điều chỉnh trước khi chi tiêu vượt kế hoạch.",
-    animation: require("../assets/animations/onboarding-budget.json"),
+    icon: "trending-up-outline",
+    title: "Để kế hoạch lớn dần",
+    body: "Theo dõi ngân sách và biểu đồ để điều chỉnh sớm, trước khi một khoản nhỏ thành áp lực lớn.",
+    insight: "Mỗi thay đổi nhỏ đều làm kế hoạch tiến lên.",
+    animation: require("../assets/animations/onboarding-chart.json"),
   },
   {
-    icon: "people-outline",
-    title: "Rõ ràng khi chi chung",
-    body: "Chia khoản chung, theo dõi số dư và quyết toán minh bạch với mọi người.",
-    animation: require("../assets/animations/onboarding-group.json"),
+    icon: "save-outline",
+    title: "Gom góp cho điều quan trọng",
+    body: "Đặt mục tiêu tiết kiệm, chia nhỏ từng bước và nhìn thấy tiến độ rõ ràng mỗi ngày.",
+    insight: "Tiết kiệm có mục tiêu sẽ dễ duy trì hơn.",
+    animation: require("../assets/animations/onboarding-piggy-bank.json"),
   },
 ] as const;
 
@@ -130,13 +133,6 @@ export default function OnboardingScreen() {
               loop={!reduceMotion}
               progress={reduceMotion ? 0.55 : undefined}
               resizeMode="contain"
-              colorFilters={[
-                { keypath: "Accent", color: colors.tide },
-                { keypath: "Soft", color: colors.tideSoft },
-                { keypath: "Paper", color: colors.paper },
-                { keypath: "Ink", color: colors.ink },
-                { keypath: "Coral", color: colors.coral },
-              ]}
               onAnimationFailure={() => setAnimationFailed(true)}
               style={styles.animation}
             />
@@ -188,6 +184,10 @@ export default function OnboardingScreen() {
         </View>
         <Text style={styles.title}>{slide.title}</Text>
         <Text style={styles.body}>{slide.body}</Text>
+        <View style={styles.insight}>
+          <Ionicons name="sparkles-outline" size={16} color={colors.tide} />
+          <Text style={styles.insightText}>{slide.insight}</Text>
+        </View>
         <Pressable
           accessibilityRole="button"
           onPress={next}
@@ -223,6 +223,8 @@ const createStyles = (colors: AppColors) =>
     dotActive: { width: 22, borderRadius: radius.pill },
     title: { color: colors.ink, fontFamily: "BeVietnamPro_700Bold", fontSize: 27, letterSpacing: -0.8, marginTop: space.md },
     body: { color: colors.inkMuted, fontFamily: "BeVietnamPro_400Regular", fontSize: 13, lineHeight: 21, marginTop: space.sm },
+    insight: { alignSelf: "flex-start", marginTop: space.lg, minHeight: 34, borderRadius: radius.pill, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.xs, backgroundColor: colors.tideSoft },
+    insightText: { color: colors.tide, fontFamily: "BeVietnamPro_500Medium", fontSize: 11, lineHeight: 16 },
     primary: { minHeight: 52, borderRadius: radius.pill, backgroundColor: colors.tide, marginTop: space.xl, paddingHorizontal: space.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm },
     primaryText: { color: colors.white, fontFamily: "BeVietnamPro_600SemiBold", fontSize: 14 },
     pressed: { opacity: 0.76, transform: [{ scale: 0.98 }] },

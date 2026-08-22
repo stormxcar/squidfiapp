@@ -21,6 +21,7 @@ import { supabase } from "@/lib/supabase";
 import { registerPushDevice } from "@/lib/reminders";
 import { radius, space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme-context";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 import {
   mergeNotificationPage,
   nextNotificationCursor,
@@ -100,7 +101,7 @@ export function NotificationButton() {
           `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`,
         );
       const { data, error: queryError } = await query;
-      if (queryError) setError(queryError.message);
+      if (queryError) setError(toVietnameseErrorMessage(queryError, "Chưa thể tải thông báo."));
       else {
         const page = (data ?? []) as Notice[];
         setNotices((current) => mergeNotificationPage(current, page, reset));

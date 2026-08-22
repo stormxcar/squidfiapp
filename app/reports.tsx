@@ -28,6 +28,7 @@ import {
 import { exportTransactionsCsvByRange } from "@/lib/export-utils";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 import { radius, space, type AppColors } from "@/theme/tokens";
 
 const FILTER_KEY = "muc.report.filter.v1";
@@ -124,7 +125,7 @@ export default function ReportsScreen() {
     void load()
       .catch((reason) =>
         setError(
-          reason instanceof Error ? reason.message : "Chưa thể tải báo cáo.",
+          toVietnameseErrorMessage(reason, "Chưa thể tải báo cáo."),
         ),
       )
       .finally(() => setLoading(false));

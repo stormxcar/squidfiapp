@@ -16,6 +16,7 @@ import { auditLabel } from "@/domain/p2-automation";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 type AuditRow = {
   id: number;
@@ -71,7 +72,7 @@ export default function PersonalAuditScreen() {
     void load(true)
       .catch((reason) =>
         setError(
-          reason instanceof Error ? reason.message : "Chưa thể tải lịch sử.",
+          toVietnameseErrorMessage(reason, "Chưa thể tải lịch sử."),
         ),
       )
       .finally(() => setLoading(false));
@@ -81,7 +82,7 @@ export default function PersonalAuditScreen() {
     try {
       await load(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Chưa thể làm mới.");
+      setError(toVietnameseErrorMessage(reason, "Chưa thể làm mới."));
     } finally {
       setRefreshing(false);
     }
@@ -92,7 +93,7 @@ export default function PersonalAuditScreen() {
     try {
       await load(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Chưa thể tải thêm.");
+      setError(toVietnameseErrorMessage(reason, "Chưa thể tải thêm."));
     } finally {
       setLoadingMore(false);
     }

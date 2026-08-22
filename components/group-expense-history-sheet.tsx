@@ -11,6 +11,7 @@ import { formatMoney, formatVndInput, parseVndToMinor, vndInputError } from "@/d
 import { mergeCursorPage } from "@/domain/group-expense-history";
 import { supabase } from "@/lib/supabase";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 type ExpenseRow = { id: string; title: string; total_minor: number; paid_by: string; created_by: string | null; occurred_on: string; split_method: GroupExpensePayload["splitMethod"]; updated_at: string; split_count: number };
 type ExpenseDetail = { expense: ExpenseRow; splits: { id: string; member_id: string; owed_minor: number }[] };
@@ -66,7 +67,7 @@ export function GroupExpenseHistorySheet({ visible, groupId, members, currentUse
       p_limit: PAGE_SIZE,
     });
     if (currentRequest !== requestId.current) return;
-    if (rpcError) setError(rpcError.message);
+    if (rpcError) setError(toVietnameseErrorMessage(rpcError, "Chưa thể tải lịch sử chi phí nhóm."));
     else {
       const page = ((data ?? []) as ExpenseRow[]).map((item) => ({ ...item, total_minor: Number(item.total_minor), split_count: Number(item.split_count) }));
       setRows((current) => {

@@ -10,6 +10,7 @@ import { radius, space, type AppColors } from "@/theme/tokens";
 import { useBlocking } from "@/data/blocking-context";
 import { useDialog } from "@/data/dialog-context";
 import { useToast } from "@/data/toast-context";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 export default function TransactionDetailsScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -26,7 +27,7 @@ export default function TransactionDetailsScreen() {
     if (!id) return;
     setError("");
     try { setDetails(await getTransactionDetails(id)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Chưa thể tải giao dịch."); }
+    catch (reason) { setError(toVietnameseErrorMessage(reason, "Chưa thể tải giao dịch.")); }
   }, [getTransactionDetails, id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 

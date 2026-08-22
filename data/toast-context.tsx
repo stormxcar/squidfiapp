@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { radius, space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme-context";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 export type ToastKind = "success" | "error" | "info";
 type ToastState = { message: string; kind: ToastKind; action?: { label: string; onPress: () => void } } | null;
@@ -13,7 +14,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastState>(null);
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showToast = useCallback((message: string, kind: ToastKind = "info", duration = 2600, action?: { label: string; onPress: () => void }) => { if (timeout.current) clearTimeout(timeout.current); setToast({ message, kind, action }); timeout.current = setTimeout(() => setToast(null), duration); }, []);
+  const showToast = useCallback((message: string, kind: ToastKind = "info", duration = 2600, action?: { label: string; onPress: () => void }) => { if (timeout.current) clearTimeout(timeout.current); const safeMessage = kind === "error" ? toVietnameseErrorMessage(message) : message; setToast({ message: safeMessage, kind, action }); timeout.current = setTimeout(() => setToast(null), duration); }, []);
   useEffect(() => () => { if (timeout.current) clearTimeout(timeout.current); }, []);
   return <ToastContext.Provider value={{ showToast }}>{children}<ToastBanner toast={toast} /></ToastContext.Provider>;
 }

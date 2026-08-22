@@ -22,3 +22,7 @@ site_url = "muc://auth"
 additional_redirect_urls = ["muc://**"]
 jwt_expiry = 3600
 enable_signup = true
+
+[auth.email]
+# Keep the email confirmation and password-recovery code aligned with the app UI.
+otp_length = 6

@@ -9,6 +9,7 @@ import { useBlocking } from "@/data/blocking-context";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { useDialog } from "@/data/dialog-context";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 type InvitePreview = { valid: boolean; status: "active" | "invalid" | "closed" | "revoked" | "expired" | "exhausted"; group_name?: string; expires_at?: string; remaining_uses?: number };
 
@@ -18,15 +19,15 @@ export default function InviteScreen() {
     if (!token) { setStatus("Liên kết mời không có mã token."); setLoading(false); return; }
     void runBlocking(async () => {
       const { data, error } = await supabase.rpc("preview_group_invite", { p_token: token });
-      if (error) { setStatus(error.message); return; }
+      if (error) { setStatus(toVietnameseErrorMessage(error, "Lời mời không hợp lệ hoặc đã hết hạn.")); return; }
       const next = data as InvitePreview;
       setPreview(next);
       if (!next.valid) setStatus(inviteStatusMessage(next.status));
     }, "Đang kiểm tra lời mời")
-      .catch((error) => setStatus(error instanceof Error ? error.message : "Chưa thể kiểm tra lời mời."))
+      .catch((error) => setStatus(toVietnameseErrorMessage(error, "Chưa thể kiểm tra lời mời.")))
       .finally(() => setLoading(false));
   }, [runBlocking, token]);
-  const accept = async () => { if (!session) { router.replace({ pathname: "/auth", params: { redirect: `/invite?token=${token}` } } as never); return; } try { await runBlocking(async () => { const { data, error } = await supabase.rpc("accept_group_invite", { p_token: token }); if (error) throw error; router.replace("/(tabs)/groups" as never); showDialog({ title: "Đã tham gia nhóm", message: "Bạn có thể bắt đầu chia sẻ chi phí với các thành viên.", tone: "success", icon: "people-outline" }); return data; }, "Đang xác nhận lời mời"); } catch (error) { setStatus(error instanceof Error ? error.message : "Lời mời không hợp lệ."); showDialog({ title: "Lời mời chưa được chấp nhận", message: error instanceof Error ? error.message : "Lời mời không hợp lệ hoặc đã hết hạn.", tone: "danger", icon: "link-outline" }); } };
+  const accept = async () => { if (!session) { router.replace({ pathname: "/auth", params: { redirect: `/invite?token=${token}` } } as never); return; } try { await runBlocking(async () => { const { data, error } = await supabase.rpc("accept_group_invite", { p_token: token }); if (error) throw error; router.replace("/(tabs)/groups" as never); showDialog({ title: "Đã tham gia nhóm", message: "Bạn có thể bắt đầu chia sẻ chi phí với các thành viên.", tone: "success", icon: "people-outline" }); return data; }, "Đang xác nhận lời mời"); } catch (error) { const message = toVietnameseErrorMessage(error, "Lời mời không hợp lệ hoặc đã hết hạn."); setStatus(message); showDialog({ title: "Lời mời chưa được chấp nhận", message, tone: "danger", icon: "link-outline" }); } };
   return <SafeAreaView style={styles.safe}><View style={styles.card}><View style={[styles.icon, { backgroundColor: preview?.valid ? colors.tideSoft : colors.coralSoft }]}><Ionicons name={preview?.valid ? "people-outline" : "link-outline"} size={30} color={preview?.valid ? colors.tide : colors.coral} /></View><Text style={styles.title}>{loading ? "Đang kiểm tra lời mời…" : preview?.group_name ?? "Lời mời tham gia nhóm"}</Text><Text style={styles.body}>{status ?? (preview?.valid ? `Lời mời còn ${preview.remaining_uses ?? 0} lượt dùng · hết hạn ${new Date(preview.expires_at ?? "").toLocaleString("vi-VN")}.` : "Bạn được mời vào một nhóm chi tiêu trên Mực.")}</Text>{token && preview?.valid ? <Pressable onPress={() => void accept()} style={styles.button}><Text style={styles.buttonText}>{session ? "Tham gia nhóm" : "Đăng nhập để tham gia"}</Text></Pressable> : null}<Pressable onPress={() => router.back()} style={styles.cancel}><Text style={styles.cancelText}>Để sau</Text></Pressable></View></SafeAreaView>;
 }
 function inviteStatusMessage(status: InvitePreview["status"]) { return status === "closed" ? "Nhóm này đã đóng và không nhận thêm thành viên." : status === "revoked" ? "Chủ nhóm đã thu hồi lời mời." : status === "expired" ? "Lời mời đã hết hạn." : status === "exhausted" ? "Lời mời đã hết số lượt sử dụng." : "Liên kết mời không hợp lệ."; }

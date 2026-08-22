@@ -20,6 +20,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space } from "@/theme/tokens";
+import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 
 export type DialogTone = "info" | "success" | "warning" | "danger";
 export type DialogAction = {
@@ -67,7 +68,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const showDialog = useCallback((options: DialogOptions) => {
     scale.setValue(0.94);
     opacity.setValue(0);
-    setDialog(options);
+    setDialog({ ...options, message: toVietnameseErrorMessage(options.message) });
   }, [opacity, scale]);
 
   useEffect(() => {
