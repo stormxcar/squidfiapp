@@ -5,10 +5,14 @@ import * as Contacts from "expo-contacts";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { useDialog } from "@/data/dialog-context";
+import { playSound } from "@/lib/sound-effects";
 
 const PAGE_SIZE = 40;
 
 export function ContactPickerSheet({ visible, colors, onClose, onSelect }: { visible: boolean; colors: AppColors; onClose: () => void; onSelect: (contact: Contacts.ExistingContact) => void }) {
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const [contacts, setContacts] = useState<Contacts.ExistingContact[]>([]);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);

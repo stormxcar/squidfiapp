@@ -23,6 +23,7 @@ import {
 } from "@/components/finance-advanced-sheets";
 import { useBlocking } from "@/data/blocking-context";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { useDialog } from "@/data/dialog-context";
 import { useToast } from "@/data/toast-context";
@@ -161,6 +162,7 @@ export default function ManageFinanceScreen() {
       ],
     });
   const onRefresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await refresh();

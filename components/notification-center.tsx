@@ -22,6 +22,7 @@ import { registerPushDevice } from "@/lib/reminders";
 import { radius, space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme-context";
 import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
+import { playSound } from "@/lib/sound-effects";
 import {
   mergeNotificationPage,
   nextNotificationCursor,
@@ -142,6 +143,7 @@ export function NotificationButton() {
               : [next, ...current],
           );
           setUnread((value) => value + 1);
+          playSound("notification");
         },
       )
       .on(
@@ -168,6 +170,7 @@ export function NotificationButton() {
 
   const reveal = () => {
     void Haptics.selectionAsync();
+    playSound("transition");
     bell.setValue(0);
     Animated.sequence([
       Animated.timing(bell, {
@@ -359,6 +362,7 @@ export function NotificationButton() {
                   <RefreshControl
                     refreshing={refreshing}
                     onRefresh={() => {
+                      playSound("refresh");
                       setRefreshing(true);
                       void load(true);
                     }}

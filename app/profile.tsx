@@ -14,6 +14,7 @@ import { Image as ExpoImage } from "expo-image";
 import { uploadAvatar } from "@/lib/cloudinary";
 import { useDialog } from "@/data/dialog-context";
 import { NotificationButton } from "@/components/notification-center";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 
 export default function ProfileScreen() {
   const { colors } = useTheme();
@@ -30,9 +31,15 @@ export default function ProfileScreen() {
   useEffect(() => setAvatarFailed(false), [profile?.avatarUrl]);
   const initials = (profile?.displayName || session?.user.email || "M").trim().split(/\s+/).map((part) => part[0]).join("").slice(-2).toUpperCase();
   const save = async () => {
-    try { await runBlocking(() => updateProfile(name), "Đang cập nhật hồ sơ"); setEditing(false); showToast("Tên hiển thị đã được đồng bộ.", "success"); }
-    catch (error) { showToast(error instanceof Error ? error.message : "Chưa thể cập nhật hồ sơ.", "error"); }
+    try { await runBlocking(() => updateProfile(name), "Đang cập nhật hồ sơ"); setEditing(false); showToast("Tên hiển thị đã được đồng bộ.", "success"); return true; }
+    catch (error) { showToast(error instanceof Error ? error.message : "Chưa thể cập nhật hồ sơ.", "error"); return false; }
   };
+  const dirty = editing && name.trim() !== (profile?.displayName ?? "").trim();
+  const requestLeave = useUnsavedChangesGuard({
+    dirty,
+    onSave: save,
+    onDiscard: () => { setName(profile?.displayName ?? ""); setEditing(false); },
+  });
   const chooseAvatar = async () => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -54,7 +61,7 @@ export default function ProfileScreen() {
   const stats = [{ label: "Giao dịch", value: transactions.length }, { label: "Ngân sách", value: budgets.length }, { label: "Tài khoản", value: accounts.length }];
   if (authLoading) return <SafeAreaView style={styles.safe} edges={["top", "bottom"]}><View style={styles.loadingState}><ActivityIndicator size="small" color={colors.tide} /><Text style={styles.loadingText}>Đang tải hồ sơ…</Text></View></SafeAreaView>;
   return <SafeAreaView style={styles.safe} edges={["top", "bottom"]}><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 18}>
-    <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={() => router.back()} style={styles.headerButton}><Ionicons name="arrow-back" size={22} color={colors.ink} /></Pressable><Text numberOfLines={1} style={styles.headerTitle}>Hồ sơ cá nhân</Text><View style={styles.headerActions}><NotificationButton /><Pressable accessibilityRole="button" accessibilityLabel={editing ? "Lưu hồ sơ" : "Chỉnh sửa hồ sơ"} onPress={() => editing ? void save() : setEditing(true)} style={styles.headerButton}><Ionicons name={editing ? "checkmark" : "create-outline"} size={22} color={colors.tide} /></Pressable></View></View>
+    <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={requestLeave} style={styles.headerButton}><Ionicons name="arrow-back" size={22} color={colors.ink} /></Pressable><Text numberOfLines={1} style={styles.headerTitle}>Hồ sơ cá nhân</Text><View style={styles.headerActions}><NotificationButton /><Pressable accessibilityRole="button" accessibilityLabel={editing ? "Lưu hồ sơ" : "Chỉnh sửa hồ sơ"} onPress={() => editing ? void save() : setEditing(true)} style={styles.headerButton}><Ionicons name={editing ? "checkmark" : "create-outline"} size={22} color={colors.tide} /></Pressable></View></View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets={Platform.OS === "ios"} showsVerticalScrollIndicator={false}>
       <View style={styles.profileCard}><Pressable accessibilityRole="button" accessibilityLabel="Đổi ảnh đại diện" onPress={() => void chooseAvatar()} style={({ pressed }) => [styles.avatar, pressed && styles.avatarPressed]}><View style={styles.avatarClip}>{profile?.avatarUrl && !avatarFailed ? <ExpoImage source={profile.avatarUrl} contentFit="cover" cachePolicy="memory-disk" transition={180} onError={() => setAvatarFailed(true)} style={styles.avatarImage} /> : <Text style={styles.avatarText}>{initials}</Text>}</View><View style={styles.cameraBadge}><Ionicons name="camera" size={14} color={colors.white} /></View></Pressable>{editing ? <TextInput autoFocus value={name} onChangeText={setName} placeholder="Biệt danh của bạn" placeholderTextColor={colors.heroMuted} style={styles.nameInput} returnKeyType="done" onSubmitEditing={() => void save()} /> : <Text numberOfLines={1} style={styles.name}>{profile?.displayName || "Chưa đặt biệt danh"}</Text>}<Text numberOfLines={1} style={styles.email}>{session?.user.email}</Text><View style={styles.stats}>{stats.map((item) => <View key={item.label} style={styles.stat}><Text style={styles.statValue}>{item.value}</Text><Text style={styles.statLabel}>{item.label}</Text></View>)}</View></View>
       <View style={styles.note}><Ionicons name="shield-checkmark-outline" size={20} color={colors.tide} /><Text style={styles.noteText}>Hồ sơ và dữ liệu tài chính được đồng bộ với Supabase, bảo vệ bằng chính sách truy cập theo người dùng.</Text></View>

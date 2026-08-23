@@ -14,6 +14,7 @@ import { radius, space, type AppColors } from "@/theme/tokens";
 import { useFinance } from "@/data/finance-context";
 import { InfoButton } from "@/components/info-button";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { BudgetSheet } from "@/components/finance-crud-sheets";
 import { useBlocking } from "@/data/blocking-context";
 import { ScreenHeader } from "@/components/ui";
@@ -39,6 +40,7 @@ export default function BudgetsScreen() {
   const totalLimit = summaryBudgets.reduce((sum, item) => sum + item.limit + item.rollover, 0);
   const copyPreviousMonth = () => showDialog({ title: "Sao chép ngân sách tháng trước?", message: "Mực chỉ tạo các hạn mức chưa tồn tại trong tháng này và giữ nguyên thiết lập tự gia hạn.", icon: "copy-outline", actions: [{ label: "Hủy", variant: "secondary" }, { label: "Sao chép", variant: "primary", onPress: () => void runBlocking(() => copyPreviousMonthBudgets(), "Đang sao chép ngân sách").then((count) => showToast(count ? `Đã sao chép ${count} ngân sách.` : "Không có ngân sách tháng trước cần sao chép.", count ? "success" : "info")).catch((error) => showDialog({ title: "Chưa thể sao chép", message: error instanceof Error ? error.message : "Vui lòng thử lại.", tone: "danger", icon: "copy-outline" })) }] });
   const onRefresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     await refresh();
     setRefreshing(false);

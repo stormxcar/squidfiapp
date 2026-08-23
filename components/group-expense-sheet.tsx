@@ -26,6 +26,7 @@ import {
 } from "@/domain/money";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { useDialog } from "@/data/dialog-context";
+import { playSound } from "@/lib/sound-effects";
 
 export type GroupExpenseMember = { id: string; name: string };
 export type GroupExpensePayload = {
@@ -53,6 +54,9 @@ export function GroupExpenseSheet({
   onSubmit: (payload: GroupExpensePayload) => Promise<void>;
   colors: AppColors;
 }) {
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const { showDialog } = useDialog();
   const [title, setTitle] = useState("");
   const [total, setTotal] = useState("");

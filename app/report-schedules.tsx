@@ -13,7 +13,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
 import { SelectField } from "@/components/selection-sheet";
 import { FinanceListSkeleton } from "@/components/skeleton";
 import { useAuth } from "@/data/auth-context";
@@ -23,6 +22,8 @@ import { nextReportRun, type ReportFrequency } from "@/domain/p2-automation";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
+import { playSound } from "@/lib/sound-effects";
 
 type Schedule = {
   id: string;
@@ -71,7 +72,7 @@ export default function ReportSchedulesScreen() {
   const save = async () => {
     const clean = name.trim();
     const sendHour = Number(hour);
-    if (clean.length < 2) return;
+    if (clean.length < 2 || !/^([0-9]|1[0-9]|2[0-3])$/.test(hour)) return false;
     setSaving(true);
     try {
       const { error } = await supabase
@@ -87,11 +88,18 @@ export default function ReportSchedulesScreen() {
       if (error) throw error;
       await load();
       showToast("Đã tạo lịch gửi báo cáo.", "success");
+      setName("Báo cáo chi tiêu");
+      setFrequency("monthly");
+      setRange("month");
+      setFormat("pdf");
+      setHour("8");
+      return true;
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Chưa thể tạo lịch.",
         "error",
       );
+      return false;
     } finally {
       setSaving(false);
     }
@@ -130,6 +138,7 @@ export default function ReportSchedulesScreen() {
       ],
     });
   const refresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await load();
@@ -138,6 +147,23 @@ export default function ReportSchedulesScreen() {
     }
   };
   const valid = name.trim().length >= 2 && /^([0-9]|1[0-9]|2[0-3])$/.test(hour);
+  const dirty =
+    name !== "Báo cáo chi tiêu" ||
+    frequency !== "monthly" ||
+    range !== "month" ||
+    format !== "pdf" ||
+    hour !== "8";
+  const requestLeave = useUnsavedChangesGuard({
+    dirty,
+    onSave: save,
+    onDiscard: () => {
+      setName("Báo cáo chi tiêu");
+      setFrequency("monthly");
+      setRange("month");
+      setFormat("pdf");
+      setHour("8");
+    },
+  });
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <KeyboardAvoidingView
@@ -156,7 +182,7 @@ export default function ReportSchedulesScreen() {
           }
         >
           <View style={styles.header}>
-            <Pressable onPress={() => router.back()} style={styles.iconButton}>
+            <Pressable onPress={requestLeave} style={styles.iconButton}>
               <Ionicons name="arrow-back" size={22} color={colors.ink} />
             </Pressable>
             <View style={styles.headerCopy}>

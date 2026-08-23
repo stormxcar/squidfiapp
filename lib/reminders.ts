@@ -18,10 +18,10 @@ async function ensurePermission() {
   const permission = await Notifications.requestPermissionsAsync();
   if (!permission.granted) return false;
   await Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   });
-  await Notifications.setNotificationChannelAsync("bill-reminders", { name: "Nhắc hóa đơn", importance: Notifications.AndroidImportance.DEFAULT });
-  await Notifications.setNotificationChannelAsync("activity", { name: "Hoạt động và cảnh báo", importance: Notifications.AndroidImportance.DEFAULT });
+  await Notifications.setNotificationChannelAsync("bill-reminders", { name: "Nhắc hóa đơn", importance: Notifications.AndroidImportance.DEFAULT, sound: "notification_push.mp3" });
+  await Notifications.setNotificationChannelAsync("activity", { name: "Hoạt động và cảnh báo", importance: Notifications.AndroidImportance.DEFAULT, sound: "notification_push.mp3" });
   configured = true;
   return true;
 }
@@ -66,7 +66,7 @@ export async function scheduleBillReminder(bill: ReminderBill) {
   if (due <= new Date()) return false;
   await Notifications.scheduleNotificationAsync({
     identifier: `bill-${bill.id}`,
-    content: { title: `Sắp đến hạn: ${bill.name}`, body: `Khoản dự kiến ${bill.amountMinor.toLocaleString("vi-VN")} đ sẽ đến hạn hôm nay.`, data: { billId: bill.id }, sound: false },
+    content: { title: `Sắp đến hạn: ${bill.name}`, body: `Khoản dự kiến ${bill.amountMinor.toLocaleString("vi-VN")} đ sẽ đến hạn hôm nay.`, data: { billId: bill.id }, sound: "notification_push.mp3" },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: due, channelId: "bill-reminders" },
   });
   return true;

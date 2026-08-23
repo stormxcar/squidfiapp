@@ -12,11 +12,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
 import { useLock } from "@/data/lock-context";
 import { useToast } from "@/data/toast-context";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space } from "@/theme/tokens";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 
 export default function SecurityScreen() {
   const { colors } = useTheme();
@@ -41,18 +41,20 @@ export default function SecurityScreen() {
   const canSave =
     pin.length >= 4 && confirm.length >= 4 && !pinError && !confirmError;
   const save = async () => {
-    if (!canSave) return;
+    if (!canSave) return false;
     setBusy(true);
     try {
       await setupPin(pin, useBiometric && biometricAvailable);
       setPin("");
       setConfirm("");
       showToast("Đã bật khóa ứng dụng.", "success");
+      return true;
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Chưa thể lưu PIN.",
         "error",
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -68,6 +70,18 @@ export default function SecurityScreen() {
       setBusy(false);
     }
   };
+  const dirty =
+    !configured &&
+    (pin.length > 0 || confirm.length > 0 || useBiometric !== biometricEnabled);
+  const requestLeave = useUnsavedChangesGuard({
+    dirty,
+    onSave: save,
+    onDiscard: () => {
+      setPin("");
+      setConfirm("");
+      setUseBiometric(biometricEnabled);
+    },
+  });
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.paper }]}
@@ -82,7 +96,7 @@ export default function SecurityScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <Pressable onPress={() => router.back()} hitSlop={12}>
+            <Pressable onPress={requestLeave} hitSlop={12}>
               <Ionicons name="arrow-back" size={23} color={colors.ink} />
             </Pressable>
             <View style={styles.headerCopy}>

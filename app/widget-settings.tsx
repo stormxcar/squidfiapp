@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { defaultWidgetPreferences, getWidgetPreferences, saveWidgetPreferences } from "@/lib/balance-widget";
 import { useToast } from "@/data/toast-context";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 
 export default function WidgetSettingsScreen() {
   const { colors } = useTheme();
@@ -18,11 +18,12 @@ export default function WidgetSettingsScreen() {
   useEffect(() => { void getWidgetPreferences().then((value) => { setSaved(value); setDraft(value); }).finally(() => setLoading(false)); }, []);
   const dirty = draft.hideAmounts !== saved.hideAmounts || draft.showCashFlow !== saved.showCashFlow;
   const save = async () => {
-    try { await saveWidgetPreferences(draft); setSaved(draft); showToast("Đã cập nhật widget Mực.", "success"); }
-    catch (error) { showToast(error instanceof Error ? error.message : "Chưa thể cập nhật widget.", "error"); }
+    try { await saveWidgetPreferences(draft); setSaved(draft); showToast("Đã cập nhật widget Mực.", "success"); return true; }
+    catch (error) { showToast(error instanceof Error ? error.message : "Chưa thể cập nhật widget.", "error"); return false; }
   };
+  const requestLeave = useUnsavedChangesGuard({ dirty, onSave: save });
   return <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-    <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={() => router.back()} style={styles.iconButton}><Ionicons name="arrow-back" size={22} color={colors.ink} /></Pressable><View style={styles.headerCopy}><Text style={styles.title}>Widget màn hình chính</Text><Text style={styles.subtitle}>Xem nhanh mà vẫn bảo vệ riêng tư</Text></View></View>
+    <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={requestLeave} style={styles.iconButton}><Ionicons name="arrow-back" size={22} color={colors.ink} /></Pressable><View style={styles.headerCopy}><Text style={styles.title}>Widget màn hình chính</Text><Text style={styles.subtitle}>Xem nhanh mà vẫn bảo vệ riêng tư</Text></View></View>
     <ScrollView contentContainerStyle={styles.content}>
       {Platform.OS !== "android" ? <View style={styles.notice}><Ionicons name="information-circle-outline" size={20} color={colors.tide} /><Text style={styles.noticeText}>Widget hiện hỗ trợ Android. Cấu hình vẫn được lưu để dùng khi đăng nhập trên thiết bị Android.</Text></View> : null}
       <Text style={styles.sectionTitle}>Xem trước</Text>

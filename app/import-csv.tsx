@@ -12,7 +12,6 @@ import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
 import { useAuth } from "@/data/auth-context";
 import { useFinance } from "@/data/finance-context";
 import { useBlocking } from "@/data/blocking-context";
@@ -41,6 +40,7 @@ import {
 import { SelectField } from "@/components/selection-sheet";
 import { ImportRowEditSheet } from "@/components/import-row-edit-sheet";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 
 type PreviewRow = ImportDraftRow & {
   id: string;
@@ -349,7 +349,7 @@ export default function ImportCsvScreen() {
 
   const importRows = async () => {
     if (!session?.user.id || !selectedRows.length || selectedInvalidCount)
-      return;
+      return false;
     let batchId: string | null = null;
     try {
       await runBlocking(async () => {
@@ -409,6 +409,7 @@ export default function ImportCsvScreen() {
         setRows([]);
         setSourceName("");
       }, "Đang nhập sao kê");
+      return true;
     } catch (error) {
       if (batchId) {
         try {
@@ -426,6 +427,7 @@ export default function ImportCsvScreen() {
         tone: "danger",
         icon: "cloud-offline-outline",
       });
+      return false;
     } finally {
       setProgress(0);
     }
@@ -468,6 +470,28 @@ export default function ImportCsvScreen() {
         },
       ],
     });
+
+  const dirty = Boolean(
+    table ||
+      rows.length ||
+      sourceName ||
+      Object.keys(mappingOverrides).length ||
+      defaultAccountId ||
+      defaultCategoryId,
+  );
+  const requestLeave = useUnsavedChangesGuard({
+    dirty,
+    onSave: importRows,
+    onDiscard: () => {
+      setTable(null);
+      setRows([]);
+      setSourceName("");
+      setMappingOverrides({});
+      setDefaultAccountId("");
+      setDefaultCategoryId("");
+      setProgress(0);
+    },
+  });
 
   const header = (
     <>
@@ -653,7 +677,7 @@ export default function ImportCsvScreen() {
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.back()}
+          onPress={requestLeave}
           hitSlop={12}
         >
           <Ionicons name="arrow-back" size={23} color={colors.ink} />

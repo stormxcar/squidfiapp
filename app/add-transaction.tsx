@@ -32,6 +32,8 @@ import {
   formatDisplayDate,
 } from "@/components/date-range-picker";
 import { supabase } from "@/lib/supabase";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
+import { playSound } from "@/lib/sound-effects";
 
 type Kind = "Chi" | "Thu" | "Chuyển";
 const kinds: Kind[] = ["Chi", "Thu", "Chuyển"];
@@ -82,6 +84,7 @@ export default function AddTransactionScreen() {
     Boolean(params.transactionId),
   );
   const loadedTransactionId = useRef<string | null>(null);
+  const initialDraftRef = useRef<string | null>(null);
   const categoryTouchedRef = useRef(false);
   const visibleKinds = useMemo(
     () =>
@@ -229,9 +232,40 @@ export default function AddTransactionScreen() {
     segmentX,
     showToast,
   ]);
+  const draftSnapshot = JSON.stringify({
+    kind,
+    amount,
+    note,
+    account,
+    destinationAccount,
+    category,
+    merchantId,
+    occurredOn,
+  });
+  useEffect(() => {
+    const ready =
+      !loadingExisting &&
+      Boolean(account) &&
+      Boolean(category) &&
+      (kind !== "Chuyển" || Boolean(destinationAccount));
+    if (ready && initialDraftRef.current === null)
+      initialDraftRef.current = draftSnapshot;
+  }, [
+    account,
+    category,
+    destinationAccount,
+    kind,
+    loadingExisting,
+    merchantId,
+    note,
+    occurredOn,
+    amount,
+    draftSnapshot,
+  ]);
   const chooseKind = (next: Kind) => {
     if (params.transactionId && (kind === "Chuyển") !== (next === "Chuyển"))
       return;
+    if (next !== kind) playSound("transition");
     setKind(next);
     categoryTouchedRef.current = false;
     setCategoryRuleHint("");
@@ -245,11 +279,11 @@ export default function AddTransactionScreen() {
   const save = async () => {
     if (!amount || Number(amount.replace(/\D/g, "")) <= 0) {
       showToast("Nhập số tiền lớn hơn 0 để lưu giao dịch.", "error");
-      return;
+      return false;
     }
     if (!account || !category || (kind === "Chuyển" && !destinationAccount)) {
       showToast("Chọn đầy đủ tài khoản và danh mục trước khi lưu.", "error");
-      return;
+      return false;
     }
     try {
       const saveResult = await runBlocking(async () => {
@@ -288,7 +322,8 @@ export default function AddTransactionScreen() {
             : `Giao dịch đã được thêm vào ${account}.`,
         "success",
       );
-      router.back();
+      playSound("success");
+      return true;
     } catch (error) {
       showToast(
         error instanceof Error
@@ -296,10 +331,20 @@ export default function AddTransactionScreen() {
           : "Có lỗi khi xử lý giao dịch. Dữ liệu nhập vẫn được giữ để bạn thử lại.",
         "error",
       );
+      return false;
     }
   };
-  const indicatorWidth = Math.max(0, segmentWidth / visibleKinds.length);
   const amountValue = amount ? Number(amount.replace(/\D/g, "")) : 0;
+  const hasMeaningfulNewDraft = Boolean(params.transactionId) || amountValue > 0 || Boolean(note.trim()) || Boolean(merchantId) || occurredOn !== todayIso();
+  const dirty =
+    initialDraftRef.current !== null &&
+    initialDraftRef.current !== draftSnapshot &&
+    hasMeaningfulNewDraft;
+  const requestLeave = useUnsavedChangesGuard({
+    dirty,
+    onSave: save,
+  });
+  const indicatorWidth = Math.max(0, segmentWidth / visibleKinds.length);
   const amountError = vndInputError(amount);
 
   return (
@@ -313,7 +358,7 @@ export default function AddTransactionScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Đóng"
-            onPress={() => router.back()}
+            onPress={requestLeave}
             style={styles.close}
           >
             <Ionicons name="close" size={23} color={colors.ink} />
@@ -525,7 +570,11 @@ export default function AddTransactionScreen() {
               !category ||
               (kind === "Chuyển" && !destinationAccount)
             }
-            onPress={save}
+            onPress={() => void save().then((saved) => {
+              if (!saved) return;
+              initialDraftRef.current = draftSnapshot;
+              requestLeave.allowNextRemove(() => router.back());
+            })}
             style={({ pressed }) => [
               styles.save,
               (loadingExisting ||

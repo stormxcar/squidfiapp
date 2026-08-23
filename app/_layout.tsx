@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -20,6 +21,7 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { DialogProvider } from "@/data/dialog-context";
 import Constants from "expo-constants";
 import { LogBox } from "react-native";
+import { primeSounds } from "@/lib/sound-effects";
 
 if (
   Constants.appOwnership === "expo" ||
@@ -50,6 +52,9 @@ export default function RootLayout() {
 
 function ThemedRoot() {
   const { colors, isDark } = useTheme();
+  useEffect(() => {
+    primeSounds();
+  }, []);
   return (
     <>
       <StatusBar style={isDark ? "light" : "dark"} />

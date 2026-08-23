@@ -28,6 +28,7 @@ import {
 import type { FinanceAccount, FinanceCategory } from "@/data/finance-context";
 import { useDialog } from "@/data/dialog-context";
 import { debtPaymentError } from "@/domain/personal-debt";
+import { playSound } from "@/lib/sound-effects";
 
 type SheetProps = { visible: boolean; onClose: () => void };
 type Goal = {
@@ -78,6 +79,9 @@ function Sheet({
   const { colors } = useTheme();
   const { showDialog } = useDialog();
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const submit = async () => {
     setSaving(true);
     try {

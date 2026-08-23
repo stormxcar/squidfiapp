@@ -26,6 +26,7 @@ import {
 } from "@/domain/money";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { playSound } from "@/lib/sound-effects";
 
 const todayIso = () => {
   const date = new Date();
@@ -357,6 +358,9 @@ function Sheet({
   children: ReactNode;
 }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   return (
     <Modal
       visible={visible}

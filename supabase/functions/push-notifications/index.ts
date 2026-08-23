@@ -69,7 +69,7 @@ Deno.serve(async (request) => {
             title: delivery.title,
             body: delivery.body,
             data: delivery.payload,
-            sound: "default",
+            sound: "notification_push.mp3",
             channelId: "activity",
           })),
         ),

@@ -17,6 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
+import { playSound } from "@/lib/sound-effects";
 
 type AuditRow = {
   id: number;
@@ -78,6 +79,7 @@ export default function PersonalAuditScreen() {
       .finally(() => setLoading(false));
   }, [load]);
   const refresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await load(true);

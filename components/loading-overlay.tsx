@@ -12,6 +12,11 @@ type LoadingOverlayProps = {
 /** Shared blocking surface for navigation, data loading and mutations. */
 export function LoadingOverlay({ visible, message, detail = "Vui lòng chờ trong giây lát." }: LoadingOverlayProps) {
   const { colors } = useTheme();
+  // Do not keep the native Lottie view mounted while the overlay is hidden.
+  // This avoids an invisible animation retaining decoded layers or consuming
+  // animation frames in the background.
+  if (!visible) return null;
+
   return (
     <Modal transparent visible={visible} animationType="fade" statusBarTranslucent onRequestClose={() => undefined}>
       <View style={[styles.overlay, { backgroundColor: colors.overlay }]} accessibilityViewIsModal accessibilityLiveRegion="polite">

@@ -1,5 +1,6 @@
 node_modules/
 .expo/
+/android/
 .test-build/
 .nativewind-verify.css
 dist-export*/

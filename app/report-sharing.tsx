@@ -28,6 +28,7 @@ import { reportPresetRange } from "@/domain/reporting";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { playSound } from "@/lib/sound-effects";
 
 type ShareRow = {
   id: string;
@@ -159,6 +160,7 @@ export default function ReportSharingScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={async () => {
+                playSound("refresh");
                 setRefreshing(true);
                 try {
                   await load();

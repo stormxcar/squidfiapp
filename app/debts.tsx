@@ -14,6 +14,7 @@ import { DebtPaymentSheet, DebtSheet } from "@/components/p1-sheets";
 import { FinanceListSkeleton } from "@/components/skeleton";
 import { useFinance } from "@/data/finance-context";
 import { radius, space } from "@/theme/tokens";
+import { playSound } from "@/lib/sound-effects";
 
 type DebtPayment = { id: string; amount_minor: number; paid_on: string; note: string; transaction_id: string | null };
 type Debt = { id: string; direction: "owed_to_me" | "i_owe"; counterparty_name: string; amount_minor: number; due_on: string | null; note: string; status: PersonalDebtStatus; reminder_enabled: boolean; personal_debt_payments: DebtPayment[] };
@@ -70,7 +71,7 @@ export default function DebtsScreen() {
     showToast("Đã cập nhật dư nợ và lịch sử thanh toán.", "success");
   };
 
-  const refresh = async () => { setRefreshing(true); try { await load(); } catch (error) { showToast(error instanceof Error ? error.message : "Chưa thể làm mới.", "error"); } finally { setRefreshing(false); } };
+  const refresh = async () => { playSound("refresh"); setRefreshing(true); try { await load(); } catch (error) { showToast(error instanceof Error ? error.message : "Chưa thể làm mới.", "error"); } finally { setRefreshing(false); } };
   const visibleDebts = debts.filter((item) => showSettled ? item.status === "settled" : item.status !== "settled");
 
   return <SafeAreaView style={styles.safe} edges={["top"]}>

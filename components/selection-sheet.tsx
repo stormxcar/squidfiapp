@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { radius, space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 
 export type SelectOption<T extends string> = {
   value: T;
@@ -35,6 +36,9 @@ export function SelectionSheet<T extends string>({
   onClose: () => void;
 }) {
   const { colors } = useTheme();
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   return (
     <Modal
       transparent

@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { radius, space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 
 export type DateRangeValue = { start: string | null; end: string | null };
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -56,6 +57,7 @@ export function DateRangePicker({
   const [draft, setDraft] = useState<DateRangeValue>(value);
   useEffect(() => {
     if (!visible) return;
+    playSound("transition");
     const base = value.start ? fromIso(value.start) : new Date();
     setCursor(new Date(base.getFullYear(), base.getMonth(), 1));
     setDraft(value);

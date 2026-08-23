@@ -16,6 +16,7 @@ import type { FinanceAccount, FinanceCategory } from "@/data/finance-context";
 import { summarizeBulkKinds, transactionLabelError, type BulkTransactionKind } from "@/domain/bulk-transactions";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { playSound } from "@/lib/sound-effects";
 
 type Mode = "actions" | "account" | "category" | "label";
 
@@ -53,6 +54,9 @@ export function BulkTransactionSheet({
   const [mode, setMode] = useState<Mode>("actions");
   const [label, setLabel] = useState("");
   const [labelTouched, setLabelTouched] = useState(false);
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const summary = useMemo(() => summarizeBulkKinds(kinds), [kinds]);
   const normalCount = kinds.filter((kind) => kind !== "transfer").length;
   const categoryOptions = summary.editableKind

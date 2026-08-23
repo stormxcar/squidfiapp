@@ -13,11 +13,6 @@
         }
       },
       "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDr5_d9UKxm1LRe9U9S0SfebqyDbarqCgU"
-        }
-      ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": []

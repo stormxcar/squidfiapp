@@ -22,6 +22,7 @@ import { radius, space, type AppColors } from "@/theme/tokens";
 import { useTour } from "@/data/tour-context";
 import { InfoButton } from "@/components/info-button";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { ProfileButton } from "@/components/profile-button";
 import { useAuth } from "@/data/auth-context";
 import { NotificationButton } from "@/components/notification-center";
@@ -102,6 +103,7 @@ export default function DashboardScreen() {
     router.push("/add-transaction");
   };
   const onRefresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await refresh();
@@ -421,6 +423,9 @@ function BalanceDetailsSheet({
   dailySafe: number;
   colors: AppColors;
 }) {
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const rows = [
     {
       icon: "wallet-outline",

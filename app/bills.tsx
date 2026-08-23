@@ -43,6 +43,7 @@ import {
 } from "@/domain/money";
 import { radius, space } from "@/theme/tokens";
 import { FinanceListSkeleton } from "@/components/skeleton";
+import { playSound } from "@/lib/sound-effects";
 
 const ActivityIndicator = (_props: { color?: string; style?: object }) => (
   <FinanceListSkeleton rows={5} />
@@ -360,6 +361,7 @@ export default function BillsScreen() {
     [],
   );
   const refresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await runBlocking(load, "Đang làm mới hóa đơn định kỳ");

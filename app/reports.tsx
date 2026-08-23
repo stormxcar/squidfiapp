@@ -28,6 +28,7 @@ import {
 import { exportTransactionsCsvByRange } from "@/lib/export-utils";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
 import { radius, space, type AppColors } from "@/theme/tokens";
 
@@ -149,6 +150,7 @@ export default function ReportsScreen() {
     router.push("/(tabs)/transactions");
   };
   const refresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await load();

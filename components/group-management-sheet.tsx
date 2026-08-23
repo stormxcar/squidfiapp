@@ -14,6 +14,7 @@ import { useDialog } from "@/data/dialog-context";
 import { useToast } from "@/data/toast-context";
 import { supabase } from "@/lib/supabase";
 import { radius, space, type AppColors } from "@/theme/tokens";
+import { playSound } from "@/lib/sound-effects";
 
 type Role = "owner" | "admin" | "member" | "viewer";
 type Status = "active" | "suspended" | "invited";
@@ -47,6 +48,9 @@ export function GroupManagementSheet({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const { showDialog } = useDialog();
   const { showToast } = useToast();
   const [members, setMembers] = useState<GroupMemberRow[]>([]);

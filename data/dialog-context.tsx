@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space } from "@/theme/tokens";
 import { toVietnameseErrorMessage } from "@/lib/user-facing-error";
+import { playSound } from "@/lib/sound-effects";
 
 export type DialogTone = "info" | "success" | "warning" | "danger";
 export type DialogAction = {
@@ -68,6 +69,9 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const showDialog = useCallback((options: DialogOptions) => {
     scale.setValue(0.94);
     opacity.setValue(0);
+    const hasDestructiveAction = options.actions?.some((action) => action.variant === "danger");
+    const validationError = options.tone === "warning" && options.icon === "alert-circle-outline" && !options.actions?.length;
+    if ((options.tone === "danger" && !hasDestructiveAction) || validationError) playSound("error");
     setDialog({ ...options, message: toVietnameseErrorMessage(options.message) });
   }, [opacity, scale]);
 
@@ -85,7 +89,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
   const soft = tone === "danger" ? colors.coralSoft : colors.tideSoft;
   const actions = dialog?.actions?.length ? dialog.actions : [{ label: "Đã hiểu", variant: "primary" as const }];
 
-  return <DialogContext.Provider value={value}>{children}<Modal transparent visible={Boolean(dialog)} animationType="none" statusBarTranslucent onRequestClose={() => { if (dialog?.dismissible !== false) closeDialog(); }}><Animated.View style={[styles.overlay, { backgroundColor: colors.overlay, opacity, paddingBottom: Math.max(insets.bottom, space.lg) }]}><Pressable accessibilityLabel="Đóng hộp thoại" style={StyleSheet.absoluteFill} onPress={() => { if (dialog?.dismissible !== false) closeDialog(); }} /><Animated.View accessibilityViewIsModal style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.mist, shadowColor: colors.ink, transform: [{ scale }] }]}><View style={[styles.icon, { backgroundColor: soft }]}><Ionicons name={dialog?.icon ?? toneIcon[tone]} size={25} color={accent} /></View><Text style={[styles.title, { color: colors.ink }]}>{dialog?.title}</Text><Text style={[styles.message, { color: colors.inkMuted }]}>{dialog?.message}</Text><View style={[styles.actions, actions.length > 2 && styles.actionsStack]}>{actions.map((action) => { const danger = action.variant === "danger"; const primary = action.variant === "primary" || danger; return <Pressable key={action.label} accessibilityRole="button" onPress={() => { closeDialog(); if (action.onPress) setTimeout(() => void action.onPress?.(), 170); }} style={({ pressed }) => [styles.action, actions.length <= 2 && styles.actionFlex, { backgroundColor: primary ? (danger ? colors.coral : colors.tide) : colors.paper, borderColor: primary ? (danger ? colors.coral : colors.tide) : colors.mist }, pressed && styles.pressed]}><Text numberOfLines={1} style={[styles.actionText, { color: primary ? colors.white : colors.ink }]}>{action.label}</Text></Pressable>; })}</View></Animated.View></Animated.View></Modal></DialogContext.Provider>;
+ return <DialogContext.Provider value={value}>{children}<Modal transparent visible={Boolean(dialog)} animationType="none" statusBarTranslucent onRequestClose={() => { if (dialog?.dismissible !== false) closeDialog(); }}><Animated.View style={[styles.overlay, { backgroundColor: colors.overlay, opacity, paddingBottom: Math.max(insets.bottom, space.lg) }]}><Pressable accessibilityLabel="Đóng hộp thoại" style={StyleSheet.absoluteFill} onPress={() => { if (dialog?.dismissible !== false) closeDialog(); }} /><Animated.View accessibilityViewIsModal style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.mist, shadowColor: colors.ink, transform: [{ scale }] }]}><View style={[styles.icon, { backgroundColor: soft }]}><Ionicons name={dialog?.icon ?? toneIcon[tone]} size={25} color={accent} /></View><Text style={[styles.title, { color: colors.ink }]}>{dialog?.title}</Text><Text style={[styles.message, { color: colors.inkMuted }]}>{dialog?.message}</Text><View style={[styles.actions, actions.length > 2 && styles.actionsStack]}>{actions.map((action) => { const danger = action.variant === "danger"; const primary = action.variant === "primary" || danger; return <Pressable key={action.label} accessibilityRole="button" onPress={() => { closeDialog(); if (danger) playSound("remove"); if (action.onPress) setTimeout(() => void action.onPress?.(), 170); }} style={({ pressed }) => [styles.action, actions.length <= 2 && styles.actionFlex, { backgroundColor: primary ? (danger ? colors.coral : colors.tide) : colors.paper, borderColor: primary ? (danger ? colors.coral : colors.tide) : colors.mist }, pressed && styles.pressed]}><Text numberOfLines={1} style={[styles.actionText, { color: primary ? colors.white : colors.ink }]}>{action.label}</Text></Pressable>; })}</View></Animated.View></Animated.View></Modal></DialogContext.Provider>;
 }
 
 export function useDialog() {

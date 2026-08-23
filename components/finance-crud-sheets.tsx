@@ -34,6 +34,7 @@ import type {
   BudgetScope,
 } from "@/data/finance-context";
 import { useDialog } from "@/data/dialog-context";
+import { playSound } from "@/lib/sound-effects";
 
 type SheetProps = { visible: boolean; onClose: () => void };
 
@@ -541,6 +542,9 @@ function CrudSheet({
   colors: ReturnType<typeof useTheme>["colors"];
 }) {
   const { showDialog } = useDialog();
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const handleSave = async () => {
     try {
       await onSave();

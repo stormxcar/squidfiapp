@@ -15,7 +15,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
 import {
   buildThemeColors,
   normalizeAccent,
@@ -25,6 +24,7 @@ import {
 import { accentPresets, radius, space, type AppColors } from "@/theme/tokens";
 import { hexToHsv, hsvToHex, rgbCss } from "@/domain/theme-color";
 import { useToast } from "@/data/toast-context";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
 
 const modes: {
   key: ThemeMode;
@@ -70,8 +70,9 @@ export default function AppearanceScreen() {
     theme.setMode(draftMode);
     theme.setAccent(draftAccent);
     showToast("Đã lưu giao diện mới cho Mực.", "success");
-    router.back();
+    return true;
   };
+  const requestLeave = useUnsavedChangesGuard({ dirty, onSave: save });
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
@@ -83,7 +84,7 @@ export default function AppearanceScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
-            onPress={() => router.back()}
+            onPress={requestLeave}
             style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
           >
             <Ionicons name="arrow-back" size={22} color={theme.colors.ink} />

@@ -56,7 +56,7 @@
         {
           "icon": "./assets/images/icon.png",
           "color": "#0F766E",
-          "sounds": []
+          "sounds": ["./assets/audio/notification_push.mp3"]
         }
       ],
       [
@@ -83,7 +83,15 @@
         }
       ],
       "@sentry/react-native",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/withFirebaseAndroidApiKey"
     ],
     "experiments": {
       "typedRoutes": true

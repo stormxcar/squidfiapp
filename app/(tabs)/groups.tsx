@@ -19,6 +19,7 @@ import { router } from "expo-router";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { InfoButton } from "@/components/info-button";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { useAuth } from "@/data/auth-context";
 import { useBlocking } from "@/data/blocking-context";
 import { supabase } from "@/lib/supabase";
@@ -325,6 +326,7 @@ export default function GroupsScreen() {
     !selected?.closed_at &&
     (currentRole === "owner" || currentRole === "admin");
   const onRefresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await refresh();
@@ -1020,6 +1022,9 @@ function AliasSheet({
 }) {
   const [alias, setAlias] = useState("");
   const { showDialog } = useDialog();
+  useEffect(() => {
+    if (member) playSound("transition");
+  }, [member]);
   useEffect(
     () =>
       setAlias(member && member.name !== member.realName ? member.name : ""),
@@ -1115,6 +1120,9 @@ function CreateGroupSheet({
   const [name, setName] = useState("");
   const { showDialog } = useDialog();
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const nameError =
     name.length > 0 && name.trim().length < 2
       ? "Tên nhóm cần ít nhất 2 ký tự."
@@ -1236,6 +1244,9 @@ function InviteManagementSheet({
 }) {
   const [days, setDays] = useState("7");
   const [uses, setUses] = useState("10");
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const daysNumber = Number(days);
   const usesNumber = Number(uses);
   const daysError =
@@ -1467,6 +1478,9 @@ function QrInviteSheet({
   const inviteUrl = token
     ? `muc://invite?token=${encodeURIComponent(token)}`
     : "";
+  useEffect(() => {
+    if (token) playSound("transition");
+  }, [token]);
   return (
     <Modal
       transparent
@@ -1560,6 +1574,9 @@ function GroupReportSheet({
   const { runBlocking } = useBlocking();
   const { showToast } = useToast();
   const [busy, setBusy] = useState<"image" | "pdf" | null>(null);
+  useEffect(() => {
+    if (visible) playSound("transition");
+  }, [visible]);
   const data = { groupName, totalMinor: total, members, settlements };
   const shareImage = async () => {
     if (!reportRef.current) return;

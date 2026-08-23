@@ -12,6 +12,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { ProfileButton } from "@/components/profile-button";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { radius, space, type AppColors } from "@/theme/tokens";
 import { useAuth } from "@/data/auth-context";
 import { useBlocking } from "@/data/blocking-context";
@@ -78,6 +79,7 @@ export default function SettingsScreen() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   useEffect(() => setAvatarFailed(false), [profile?.avatarUrl]);
   const refresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await refreshProfile();

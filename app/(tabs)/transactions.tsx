@@ -32,6 +32,7 @@ import {
   type TransactionFilters,
 } from "@/components/transaction-filter-sheet";
 import { useTheme } from "@/theme/theme-context";
+import { playSound } from "@/lib/sound-effects";
 import { useBlocking } from "@/data/blocking-context";
 import { useToast } from "@/data/toast-context";
 import { ScreenHeader } from "@/components/ui";
@@ -155,6 +156,7 @@ export default function TransactionsScreen() {
     0,
   );
   const onRefresh = async () => {
+    playSound("refresh");
     setRefreshing(true);
     try {
       await refresh();

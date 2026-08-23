@@ -13,13 +13,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
 import { SelectField } from "@/components/selection-sheet";
 import { FinanceListSkeleton } from "@/components/skeleton";
 import { useAuth } from "@/data/auth-context";
 import { useDialog } from "@/data/dialog-context";
 import { useFinance } from "@/data/finance-context";
 import { useToast } from "@/data/toast-context";
+import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard";
+import { playSound } from "@/lib/sound-effects";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/theme-context";
 import { radius, space, type AppColors } from "@/theme/tokens";
@@ -86,6 +87,10 @@ export default function CategorizationRulesScreen() {
     setEditingId(null);
     setName("");
     setPattern("");
+    setKind("expense");
+    setField("note");
+    setMatchType("contains");
+    setCategoryId(matchingCategories[0]?.id ?? "");
     setPriority("100");
   };
   const edit = (item: Rule) => {
@@ -110,7 +115,8 @@ export default function CategorizationRulesScreen() {
       rank < 1 ||
       rank > 9999
     )
-      return;
+      return false;
+    const wasEditing = Boolean(editingId);
     setSaving(true);
     try {
       const payload = {
@@ -134,14 +140,16 @@ export default function CategorizationRulesScreen() {
       await load();
       clear();
       showToast(
-        editingId ? "Đã cập nhật quy tắc." : "Đã tạo quy tắc phân loại.",
+        wasEditing ? "Đã cập nhật quy tắc." : "Đã tạo quy tắc phân loại.",
         "success",
       );
+      return true;
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Chưa thể lưu quy tắc.",
         "error",
       );
+      return false;
     } finally {
       setSaving(false);
     }
@@ -185,6 +193,20 @@ export default function CategorizationRulesScreen() {
     Boolean(categoryId) &&
     Number(priority) >= 1 &&
     Number(priority) <= 9999;
+  const formDirty =
+    Boolean(editingId) ||
+    name.trim().length > 0 ||
+    pattern.trim().length > 0 ||
+    priority !== "100" ||
+    kind !== "expense" ||
+    field !== "note" ||
+    matchType !== "contains" ||
+    categoryId !== (matchingCategories[0]?.id ?? "");
+  const requestLeave = useUnsavedChangesGuard({
+    dirty: formDirty,
+    onSave: save,
+    onDiscard: clear,
+  });
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <KeyboardAvoidingView
@@ -198,6 +220,7 @@ export default function CategorizationRulesScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={async () => {
+                playSound("refresh");
                 setRefreshing(true);
                 try {
                   await load();
@@ -210,7 +233,7 @@ export default function CategorizationRulesScreen() {
           }
         >
           <View style={styles.header}>
-            <Pressable onPress={() => router.back()} style={styles.iconButton}>
+            <Pressable onPress={requestLeave} style={styles.iconButton}>
               <Ionicons name="arrow-back" size={22} color={colors.ink} />
             </Pressable>
             <View style={styles.headerCopy}>
