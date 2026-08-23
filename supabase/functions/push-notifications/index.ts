@@ -4,20 +4,39 @@ const headers = { "Content-Type": "application/json" };
 const respond = (body: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(body), { status, headers });
 
+function safeEqual(left: string, right: string) {
+  if (!left || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1)
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST")
     return respond({ error: "Method not allowed" }, 405);
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const url = Deno.env.get("SUPABASE_URL");
-  if (
-    !serviceKey ||
-    !url ||
-    request.headers.get("Authorization") !== `Bearer ${serviceKey}`
-  )
-    return respond({ error: "Unauthorized" }, 401);
+  if (!serviceKey || !url)
+    return respond({ error: "Worker chưa được cấu hình đầy đủ" }, 503);
   const client = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const authorization = request.headers.get("Authorization") ?? "";
+  const providedWorkerSecret = request.headers.get("X-Worker-Secret") ?? "";
+  const { data: workerSecret, error: workerSecretError } = await client.rpc(
+    "get_push_worker_secret",
+  );
+  const serviceRoleAllowed = safeEqual(
+    authorization,
+    `Bearer ${serviceKey}`,
+  );
+  const cronAllowed =
+    !workerSecretError &&
+    typeof workerSecret === "string" &&
+    safeEqual(providedWorkerSecret, workerSecret);
+  if (!serviceRoleAllowed && !cronAllowed)
+    return respond({ error: "Unauthorized" }, 401);
   const invocationId =
     request.headers.get("X-Invocation-Id") ?? crypto.randomUUID();
   await client

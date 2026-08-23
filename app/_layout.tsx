@@ -93,6 +93,13 @@ function ThemedRoot() {
                             }}
                           />
                           <Stack.Screen
+                            name="voice-transaction"
+                            options={{
+                              presentation: "modal",
+                              animation: "slide_from_bottom",
+                            }}
+                          />
+                          <Stack.Screen
                             name="transaction-details"
                             options={{ animation: "slide_from_right" }}
                           />

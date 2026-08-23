@@ -36,6 +36,7 @@ const appIndex: SearchItem[] = [
   { id: "home", label: "Tổng quan", description: "Số dư, thu chi và biểu đồ tháng này", icon: "home-outline", route: "/(tabs)", group: "Điều hướng", keywords: "trang chủ dashboard home" },
   { id: "transactions", label: "Giao dịch", description: "Xem, lọc, sắp xếp và quản lý thu chi", icon: "swap-vertical-outline", route: "/(tabs)/transactions", group: "Điều hướng", keywords: "lịch sử thu chi" },
   { id: "add-transaction", label: "Thêm giao dịch", description: "Ghi khoản thu, chi hoặc chuyển tiền", icon: "add-circle-outline", route: "/add-transaction", group: "Thao tác", keywords: "tạo ghi thêm khoản tiền" },
+  { id: "voice-transaction", label: "Nhập bằng giọng nói", description: "Nói giao dịch tiếng Việt và kiểm tra bản nháp", icon: "mic-outline", route: "/voice-transaction", group: "Thao tác", keywords: "ai giọng nói ghi âm whisper nói giao dịch" },
   { id: "budgets", label: "Ngân sách", description: "Theo dõi hạn mức, rollover và dự báo vượt", icon: "pie-chart-outline", route: "/(tabs)/budgets", group: "Tài chính", keywords: "budget hạn mức kế hoạch" },
   { id: "groups", label: "Nhóm", description: "Chi phí nhóm, thành viên và quyết toán", icon: "people-outline", route: "/(tabs)/groups", group: "Tài chính", keywords: "group chia tiền mời bạn" },
   { id: "profile", label: "Hồ sơ cá nhân", description: "Avatar, biệt danh và thông tin tài khoản", icon: "person-circle-outline", route: "/profile", group: "Tài khoản", keywords: "profile cá nhân avatar" },

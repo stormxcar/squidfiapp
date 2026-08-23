@@ -1,35 +1,14 @@
-name: Recurring transactions cron
+name: Recurring transactions worker status
 
 on:
-  # 00:00 Asia/Ho_Chi_Minh (UTC+7). GitHub may delay scheduled jobs slightly.
-  schedule:
-    - cron: "0 17 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  generate:
+  status:
     runs-on: ubuntu-latest
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
-      - name: Invoke recurring transaction Edge Function
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${SUPABASE_URL}" || -z "${SUPABASE_SERVICE_ROLE_KEY}" ]]; then
-            echo "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY repository secret" >&2
-            exit 1
-          fi
-          curl --fail-with-body --silent --show-error \
-            --retry 3 \
-            --retry-all-errors \
-            --retry-delay 10 \
-            --request POST \
-            --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            --header "X-Invocation-Id: ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            --header "Content-Type: application/json" \
-            "${SUPABASE_URL}/functions/v1/recurring-transactions-cron"
+      - name: Show scheduler status
+        run: echo "Recurring transactions run at 00:00 Asia/Ho_Chi_Minh through Supabase Cron. No GitHub service-role secret is required."

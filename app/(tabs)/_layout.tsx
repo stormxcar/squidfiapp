@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Tabs } from "expo-router";
+import { router, Tabs } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import Svg, { Path } from "react-native-svg";
@@ -138,6 +138,16 @@ function AnimatedTabBar({ state, descriptors, navigation }: any) {
                 navigation.navigate(route.name, route.params);
             }}
             onLongPress={() => {
+              if (slot.route === "transactions") {
+                void Haptics.notificationAsync(
+                  Haptics.NotificationFeedbackType.Success,
+                );
+                router.push({
+                  pathname: "/voice-transaction",
+                  params: { autoStart: "1" },
+                } as never);
+                return;
+              }
               const route = state.routes.find(
                 (candidate: any) => candidate.name === slot.route,
               );
@@ -220,6 +230,7 @@ function TabItem({
   const meta = routeMeta[route];
   const focused = activeRoute === route;
   const pressScale = useRef(new Animated.Value(1)).current;
+  const longPressHandled = useRef(false);
   const translateY = progress.interpolate({
     inputRange: [0, 1],
     outputRange: [0, -4],
@@ -247,9 +258,27 @@ function TabItem({
       accessibilityLabel={
         descriptor?.options?.tabBarAccessibilityLabel ?? meta.label
       }
-      onPress={onPress}
-      onLongPress={onLongPress}
-      onPressIn={() => springPress(0.92)}
+      accessibilityHint={
+        center
+          ? "Chạm để mở giao dịch, nhấn giữ để nhập bằng giọng nói"
+          : undefined
+      }
+      delayLongPress={center ? 450 : 500}
+      onPress={() => {
+        if (longPressHandled.current) {
+          longPressHandled.current = false;
+          return;
+        }
+        onPress();
+      }}
+      onLongPress={() => {
+        longPressHandled.current = true;
+        onLongPress();
+      }}
+      onPressIn={() => {
+        longPressHandled.current = false;
+        springPress(0.92);
+      }}
       onPressOut={() => springPress(1)}
       style={({ pressed }) => [
         styles.item,
@@ -274,6 +303,9 @@ function TabItem({
           <View style={[styles.centerFabFrame, { backgroundColor: colors.paper }]}>
             <View style={[styles.iconWrap, styles.centerIconWrap, { backgroundColor: colors.tide }]}>
               <Ionicons name={focused ? meta.activeIcon : meta.icon} size={25} color={colors.white} />
+              <View style={[styles.voiceBadge, { backgroundColor: colors.coral, borderColor: colors.paper }]}>
+                <Ionicons name="mic" size={9} color={colors.white} />
+              </View>
             </View>
           </View>
         ) : (
@@ -383,6 +415,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 5 },
     shadowColor: "#0C3D38",
     elevation: 8,
+  },
+  voiceBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -1,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 3,
+    alignItems: "center",
+    justifyContent: "center",
   },
   pressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
 });

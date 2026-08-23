@@ -6,6 +6,14 @@ function response(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: jsonHeaders });
 }
 
+function safeEqual(left: string, right: string) {
+  if (!left || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1)
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== "POST") {
     return response({ error: "Chỉ hỗ trợ POST" }, 405);
@@ -13,22 +21,28 @@ Deno.serve(async (request) => {
 
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const authorization = request.headers.get("Authorization");
-
-  // Edge Functions are deployed without Supabase's default JWT check so that
-  // the scheduler can call them. Keep an explicit service-role check here;
-  // never put this key in the Expo app or EXPO_PUBLIC_* variables.
-  if (!serviceRoleKey || authorization !== `Bearer ${serviceRoleKey}`) {
-    return response({ error: "Không được phép" }, 401);
-  }
-  if (!supabaseUrl) {
-    return response({ error: "Thiếu SUPABASE_URL" }, 500);
-  }
+  if (!serviceRoleKey || !supabaseUrl)
+    return response({ error: "Worker chưa được cấu hình đầy đủ" }, 503);
 
   const invocationId = request.headers.get("X-Invocation-Id") ?? crypto.randomUUID();
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  const authorization = request.headers.get("Authorization") ?? "";
+  const providedWorkerSecret = request.headers.get("X-Worker-Secret") ?? "";
+  const { data: workerSecret, error: workerSecretError } = await supabase.rpc(
+    "get_push_worker_secret",
+  );
+  const serviceRoleAllowed = safeEqual(
+    authorization,
+    `Bearer ${serviceRoleKey}`,
+  );
+  const cronAllowed =
+    !workerSecretError &&
+    typeof workerSecret === "string" &&
+    safeEqual(providedWorkerSecret, workerSecret);
+  if (!serviceRoleAllowed && !cronAllowed)
+    return response({ error: "Không được phép" }, 401);
   try {
     const { data, error } = await supabase.rpc("generate_all_due_recurring_transactions", {
       p_limit: 500,

@@ -87,8 +87,8 @@
       [
         "expo-audio",
         {
-          "recordAudioAndroid": false,
-          "microphonePermission": false
+          "recordAudioAndroid": true,
+          "microphonePermission": "Cho phép Mực dùng micro để nhập giao dịch bằng giọng nói."
         }
       ],
       "./plugins/withFirebaseAndroidApiKey"

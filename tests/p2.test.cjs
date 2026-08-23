@@ -27,6 +27,14 @@ test("OCR parser không tự lưu khi không nhận diện số tiền", () => {
   assert.equal(draft.occurredOn, null);
 });
 
+test("OCR parser không nhầm mã số thuế thành tổng tiền", () => {
+  const draft = parseReceiptText(
+    "CỬA HÀNG MỰC\nMST: 0312345678\nTỔNG THANH TOÁN: 85.000",
+  );
+  assert.equal(draft.amountMinor, 85000);
+  assert.ok(draft.confidence >= 0.7);
+});
+
 test("dashboard preference loại mục lạ, chống trùng và bổ sung mục thiếu", () => {
   const value = normalizeDashboardPreferences({
     showQuickActions: false,

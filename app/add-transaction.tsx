@@ -57,21 +57,32 @@ export default function AddTransactionScreen() {
     merchants,
   } = useFinance();
   const params = useLocalSearchParams<{
+    kind?: Kind;
     amount?: string;
     note?: string;
     occurredOn?: string;
+    account?: string;
+    destinationAccount?: string;
+    category?: string;
+    source?: "ocr" | "voice";
+    confidence?: string;
+    warnings?: string;
     transactionId?: string;
   }>();
   const { runBlocking } = useBlocking();
   const { showToast } = useToast();
-  const [kind, setKind] = useState<Kind>("Chi");
+  const [kind, setKind] = useState<Kind>(() =>
+    params.kind && kinds.includes(params.kind) ? params.kind : "Chi",
+  );
   const [amount, setAmount] = useState(() =>
     params.amount ? formatVndInput(params.amount) : "",
   );
   const [note, setNote] = useState(() => params.note ?? "");
-  const [account, setAccount] = useState("");
-  const [destinationAccount, setDestinationAccount] = useState("");
-  const [category, setCategory] = useState("");
+  const [account, setAccount] = useState(() => params.account ?? "");
+  const [destinationAccount, setDestinationAccount] = useState(
+    () => params.destinationAccount ?? "",
+  );
+  const [category, setCategory] = useState(() => params.category ?? "");
   const [categoryRuleHint, setCategoryRuleHint] = useState("");
   const [merchantId, setMerchantId] = useState("");
   const [occurredOn, setOccurredOn] = useState(
@@ -86,6 +97,17 @@ export default function AddTransactionScreen() {
   const loadedTransactionId = useRef<string | null>(null);
   const initialDraftRef = useRef<string | null>(null);
   const categoryTouchedRef = useRef(false);
+  const draftWarnings = useMemo(() => {
+    if (!params.warnings) return [] as string[];
+    try {
+      const parsed = JSON.parse(params.warnings);
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  }, [params.warnings]);
   const visibleKinds = useMemo(
     () =>
       !params.transactionId
@@ -382,6 +404,28 @@ export default function AddTransactionScreen() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >
+            {!params.transactionId ? (
+              <View style={styles.smartActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Quét hóa đơn"
+                  onPress={() => router.push("/scan-receipt")}
+                  style={({ pressed }) => [styles.smartAction, pressed && styles.pressed]}
+                >
+                  <Ionicons name="scan-outline" size={18} color={colors.tide} />
+                  <Text style={styles.smartActionText}>Quét hóa đơn</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Nhập giao dịch bằng giọng nói"
+                  onPress={() => router.push("/voice-transaction" as never)}
+                  style={({ pressed }) => [styles.smartAction, pressed && styles.pressed]}
+                >
+                  <Ionicons name="mic-outline" size={18} color={colors.tide} />
+                  <Text style={styles.smartActionText}>Nói giao dịch</Text>
+                </Pressable>
+              </View>
+            ) : null}
             <View
               style={styles.segment}
               onLayout={(event) =>
@@ -421,22 +465,28 @@ export default function AddTransactionScreen() {
                 </Pressable>
               ))}
             </View>
-            {params.amount || params.note ? (
+            {params.source ? (
               <View style={styles.ocrNotice}>
                 <Ionicons
-                  name="sparkles-outline"
+                  name={params.source === "voice" ? "mic-outline" : "scan-outline"}
                   size={16}
                   color={colors.tide}
                 />
                 <Text style={styles.ocrNoticeText}>
-                  Bản nháp từ OCR — kiểm tra lại trước khi lưu
+                  Bản nháp từ {params.source === "voice" ? "giọng nói" : "OCR"} — độ tin cậy {Math.round(Number(params.confidence || 0) * 100)}%. Kiểm tra lại trước khi lưu.
                 </Text>
+              </View>
+            ) : null}
+            {draftWarnings.length ? (
+              <View style={styles.draftWarnings}>
+                <Ionicons name="alert-circle-outline" size={17} color={colors.coral} />
+                <Text style={styles.draftWarningsText}>{draftWarnings.join(" ")}</Text>
               </View>
             ) : null}
             <Text style={styles.label}>Số tiền</Text>
             <View style={styles.amountRow}>
               <TextInput
-                autoFocus
+                autoFocus={!params.source}
                 keyboardType="number-pad"
                 value={amount}
                 onChangeText={(value) => setAmount(formatVndInput(value))}
@@ -628,6 +678,30 @@ const createStyles = (colors: AppColors) => ({
     color: colors.ink,
   },
   content: { padding: space.lg },
+  smartActions: {
+    flexDirection: "row",
+    gap: space.sm,
+    marginBottom: space.md,
+  },
+  smartAction: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.mist,
+    backgroundColor: colors.surface,
+  },
+  smartActionText: {
+    flexShrink: 1,
+    color: colors.tide,
+    fontFamily: "BeVietnamPro_600SemiBold",
+    fontSize: 10,
+  },
   segment: {
     flexDirection: "row",
     backgroundColor: colors.mist,
@@ -786,9 +860,28 @@ const createStyles = (colors: AppColors) => ({
     marginTop: space.xl,
   },
   ocrNoticeText: {
+    flex: 1,
+    minWidth: 0,
     color: colors.tide,
     fontFamily: "BeVietnamPro_500Medium",
     fontSize: 10,
+  },
+  draftWarnings: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: space.sm,
+    backgroundColor: colors.coralSoft,
+    borderRadius: radius.field,
+    padding: space.md,
+    marginTop: space.sm,
+  },
+  draftWarningsText: {
+    flex: 1,
+    minWidth: 0,
+    color: colors.coral,
+    fontFamily: "BeVietnamPro_500Medium",
+    fontSize: 10,
+    lineHeight: 17,
   },
   ruleHint: {
     minHeight: 38,
